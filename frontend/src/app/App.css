@@ -56,11 +56,16 @@
   transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
-.nav-link:hover,
-.nav-link:focus-visible {
+.nav-link:hover {
   background-color: #f1f5f9;
   border-color: #94a3b8;
-  outline: none;
+}
+
+.nav-link:focus-visible {
+  background-color: #eff6ff;
+  border-color: #2563eb;
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
 }
 
 .dashboard-grid {

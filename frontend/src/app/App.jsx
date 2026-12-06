@@ -58,8 +58,8 @@ export default function App() {
             <dl className="metric-list">
               <MetricItem label="Simulation Window" value="0–10 s" />
               <MetricItem label="Run Status" value="Not connected" />
-              <MetricItem label="Model Checkpoint" value="Unavailable" />
-              <MetricItem label="Prediction Output" value="Unavailable" />
+              <MetricItem label="Model Checkpoint" value="Not connected" />
+              <MetricItem label="Prediction Output" value="Not connected" />
             </dl>
           </SectionPanel>
 
