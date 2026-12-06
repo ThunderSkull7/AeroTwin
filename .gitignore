@@ -27,6 +27,7 @@ data/processed/*
 !data/processed/.gitkeep
 data/meshes/*
 !data/meshes/.gitkeep
+!data/meshes/turbine_blade.stl
 *.pt
 *.pth
 *.onnx
