@@ -99,3 +99,15 @@ for epoch in range(epochs):
 
     if epoch % 50 == 0:
         print(f"Epoch: {epoch},"f"Loss: {total_loss / len(loader):.6f}")
+
+# 10. Test the Model
+
+model.eval()
+
+test_input = torch.tensor([[0.5, 0.5, 0.5, 0.5]],
+                          dtype = torch.float32).to(device)
+
+with torch.no_grad():
+
+    predicted_temperature = model(test_input)
+print("Predicted Temperature:", predicted_temperature.item())
