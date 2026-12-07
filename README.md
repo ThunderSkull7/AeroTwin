@@ -1,126 +1,15 @@
-# AeroTwin — Physics-Informed Neural Network Prototype
+# AeroTwin
 
-A beginner-friendly, runnable PINN project for learning a 2D steady incompressible-flow problem.
+AeroTwin is a team Physics-Informed Neural Network (PINN) project covering the 3D transient heat-conduction equation and NavierG��Stokes with heat-transfer equations over the agreed 0G��10 second simulation window.
 
-## Important scope note
+> **Scope note:** Thermal-stress modeling is not included unless separately approved.
 
-This repository is a **PINN prototype and software pipeline**, not a validated aircraft-wing CFD solver. It uses a manufactured analytical flow field on a square domain to test the complete workflow: data generation, preprocessing, a PyTorch PINN, Navier–Stokes residuals, evaluation, plots, and a Streamlit dashboard.
+## Repository Structure
 
-The manufactured solution includes forcing terms so the exact velocity and pressure fields satisfy the steady incompressible Navier–Stokes equations. This makes it possible to check whether the PINN learns a known solution. It does **not** represent measured airfoil data or prove accurate flow around a NACA 0012 wing.
+- `backend/` G�� Backend API, run logging, and frontend integration (Owner: Sai Ram)
+- `pinn/` G�� PINN architecture, training, physics losses, and model evaluation (Owner: Shafi)
+- `frontend/` G�� React dashboard, Three.js viewer, Plotly charts, and visualizations (Owner: Shahab)
+- `data/` G�� Mathematics, data, mesh preparation, scripts, and schemas (Owner: Samarth)
+- `docs/` G�� Architecture, API, mathematics, data governance, reviews, and team ownership
 
-To turn this into an airfoil AeroTwin, the team must later replace the manufactured dataset and forcing/boundary conditions with a documented CFD/reference dataset and a domain containing the airfoil geometry.
-
-## Project structure
-
-```text
-AeroTwin/
-├── dataset/
-│   ├── raw/
-│   └── processed/
-├── notebooks/
-├── src/
-│   ├── __init__.py
-│   ├── data_preprocessing.py
-│   ├── pinn_model.py
-│   ├── physics_loss.py
-│   └── evaluation.py
-├── models/
-├── outputs/
-│   ├── graphs/
-│   └── predictions/
-├── app.py
-├── train.py
-├── generate_data.py
-├── requirements.txt
-└── README.md
-```
-
-## 1. Windows setup
-
-Open PowerShell in the `AeroTwin` folder:
-
-```powershell
-py -3.11 -m venv aerotwin_env
-.\aerotwin_env\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-pip install -r requirements.txt
-```
-
-If PowerShell blocks activation, run this once in the same terminal and activate again:
-
-```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-```
-
-## 2. Generate the sample dataset
-
-```powershell
-python generate_data.py
-```
-
-This creates `dataset/raw/manufactured_flow.csv`. Its columns are `x, y, u, v, p, fx, fy`. The file is generated locally and is not an external aircraft dataset.
-
-## 3. Train the PINN
-
-```powershell
-python train.py
-```
-
-For a quick first test:
-
-```powershell
-python train.py --epochs 300 --n-data 2000 --n-collocation 500
-```
-
-The default run is longer and may take several minutes on a CPU. Training saves:
-- `models/trained_model.pth`
-- `outputs/graphs/training_loss.png`
-- `outputs/graphs/prediction_comparison.png`
-- `outputs/predictions/test_predictions.csv`
-- `outputs/metrics.json`
-
-## 4. Launch the dashboard
-
-After training:
-
-```powershell
-streamlit run app.py
-```
-
-The dashboard loads the trained checkpoint and displays predicted velocity and pressure fields. If the checkpoint does not exist, run `python train.py` first.
-
-## Model and physics
-
-The network input is `(x, y)` and the output is `(u, v, p)`.
-
-For steady 2D incompressible flow:
-
-- Continuity: `u_x + v_y = 0`
-- x-momentum: `u*u_x + v*u_y + p_x/rho - nu*(u_xx + u_yy) = fx`
-- y-momentum: `u*v_x + v*v_y + p_y/rho - nu*(v_xx + v_yy) = fy`
-
-The manufactured exact solution is:
-
-- `psi = sin(pi*x) sin(pi*y)`
-- `u = pi sin(pi*x) cos(pi*y)`
-- `v = -pi cos(pi*x) sin(pi*y)`
-- `p = sin(pi*x) sin(pi*y)`
-
-The source terms `fx` and `fy` are calculated so this field satisfies the equations. Density `rho` and kinematic viscosity `nu` are configurable in the training script.
-
-The total loss combines supervised data loss and physics residual loss:
-
-`total_loss = data_loss + lambda_physics * physics_loss`
-
-## Team role suggestion
-
-1. Data and EDA: inspect the generated CSV, distributions, ranges, and data quality.
-2. PINN model: understand and maintain `src/pinn_model.py`.
-3. Physics and evaluation: review `src/physics_loss.py`, equations, metrics, and limitations.
-4. Dashboard and documentation: maintain `app.py`, README, screenshots, report, and presentation.
-
-All members should review the complete workflow and record who implemented and tested each component.
-
-## Academic integrity and validation
-
-Do not describe the manufactured data as real aircraft measurements. In the final report, clearly label this as a baseline PINN experiment. Before claiming an airfoil simulation, document the geometry, Reynolds number, boundary conditions, mesh/reference solver, dataset source, and comparison metrics. Ask the internship mentor to approve the intended airfoil case.
+See [docs/team-ownership.md](docs/team-ownership.md) and [CONTRIBUTING.md](CONTRIBUTING.md) for branch ownership, workflow, and contribution guidelines.

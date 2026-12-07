@@ -26,3 +26,23 @@ __pycache__/
 .ipynb_checkpoints/
 .DS_Store
 Thumbs.db
+
+# Node / Frontend
+node_modules/
+dist/
+build/
+.vite/
+
+# Data and model artifacts
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+dataset/raw/*
+dataset/processed/*.csv
+
+# Python environments and caches
+aerotwin_env/
+aerotwin_linux_env/
+__pycache__/
+*.py[cod]
