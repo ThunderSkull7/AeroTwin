@@ -1,0 +1,35 @@
+{
+    "reynolds_number": 100.0,
+    "fluid_domain_points": 38660,
+    "physics_residuals": {
+        "continuity_rmse": 0.08717042952775955,
+        "momentum_x_rmse": 0.10862479358911514,
+        "momentum_y_rmse": 0.04224946349859238
+    },
+    "boundary_errors": {
+        "airfoil": {
+            "overall_rmse": 0.025640463456511497,
+            "u_rmse": 0.03553030639886856,
+            "v_rmse": 0.007243204861879349
+        },
+        "bottom": {
+            "overall_rmse": 0.017405495047569275,
+            "u_rmse": 0.0031185036059468985,
+            "v_rmse": 0.024416746571660042
+        },
+        "inlet": {
+            "overall_rmse": 0.05085228756070137,
+            "u_rmse": 0.06349902600049973,
+            "v_rmse": 0.033760685473680496
+        },
+        "outlet": {
+            "overall_rmse": 0.00574470404535532,
+            "pressure_rmse": 0.00574470404535532
+        },
+        "top": {
+            "overall_rmse": 0.012393323704600334,
+            "u_rmse": 0.007628623396158218,
+            "v_rmse": 0.015779512003064156
+        }
+    }
+}
