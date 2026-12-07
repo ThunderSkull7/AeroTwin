@@ -6,6 +6,7 @@
 
 - **Package manager:** npm `11.6.0` (Node.js `v26.1.0`)
 - **Framework:** React `^19.0.0` (`react`, `react-dom`)
+- **3D Engine:** Three.js (`three` with `OrbitControls` addon)
 - **Build tool:** Vite `^6.2.0` (`@vitejs/plugin-react` `^4.3.4`)
 
 ## Commands

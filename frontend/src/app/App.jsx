@@ -2,6 +2,7 @@ import EmptyState from '../components/EmptyState'
 import MetricItem from '../components/MetricItem'
 import SectionPanel from '../components/SectionPanel'
 import StatusBadge from '../components/StatusBadge'
+import ThreeViewport from '../features/viewer/ThreeViewport'
 import './App.css'
 
 const NAV_ITEMS = [
@@ -38,14 +39,10 @@ export default function App() {
           id="viewer"
           title="3D Viewer"
           subtitle="Spatial field & geometry viewport"
-          status="Unavailable"
+          status="Scene ready"
           className="viewer-panel"
         >
-          <EmptyState
-            title="3D Scene Placeholder"
-            description="Three.js viewport is not connected yet."
-            className="viewer-placeholder"
-          />
+          <ThreeViewport />
         </SectionPanel>
 
         <aside className="side-column">
