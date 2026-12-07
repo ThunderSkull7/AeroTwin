@@ -1,0 +1,28 @@
+# Python environments
+aerotwin_env/
+aerotwin_linux_env/
+.venv/
+venv/
+env/
+**/aerotwin_env/
+**/aerotwin_linux_env/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# IDE
+.vscode/
+.idea/
+*.code-workspace
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Temporary files
+*.log
+.ipynb_checkpoints/
+.DS_Store
+Thumbs.db
