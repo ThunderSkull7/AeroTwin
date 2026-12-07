@@ -70,7 +70,7 @@ loss_fn = nn.MSELoss()
 # 8. Optimizer
 
 optimizer = torch.optim.Adam(model.parameters(),
-                             lr=0.001) 
+                             lr=0.01) 
 
 # 9. Training the model
 
