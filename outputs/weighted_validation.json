@@ -1,0 +1,36 @@
+{
+    "model": "airfoil_pinn_weighted.pth",
+    "reynolds_number": 100.0,
+    "fluid_domain_points": 38660,
+    "physics_residuals": {
+        "continuity_rmse": 0.06928700953722,
+        "momentum_x_rmse": 0.11017130315303802,
+        "momentum_y_rmse": 0.03895600140094757
+    },
+    "boundary_errors": {
+        "airfoil": {
+            "overall_rmse": 0.018819062039256096,
+            "u_rmse": 0.024421991780400276,
+            "v_rmse": 0.010577358305454254
+        },
+        "bottom": {
+            "overall_rmse": 0.018846113234758377,
+            "u_rmse": 0.008405214175581932,
+            "v_rmse": 0.025292374193668365
+        },
+        "inlet": {
+            "overall_rmse": 0.049611642956733704,
+            "u_rmse": 0.06064702942967415,
+            "v_rmse": 0.03527843952178955
+        },
+        "outlet": {
+            "overall_rmse": 0.008286667056381702,
+            "pressure_rmse": 0.008286667056381702
+        },
+        "top": {
+            "overall_rmse": 0.015995919704437256,
+            "u_rmse": 0.006506912410259247,
+            "v_rmse": 0.02166561782360077
+        }
+    }
+}
