@@ -46,3 +46,16 @@ aerotwin_env/
 aerotwin_linux_env/
 __pycache__/
 *.py[cod]
+# Ignore all trained model files
+/models/*.pth
+
+# Ignore generated experiment outputs
+/outputs/**/*.csv
+/outputs/**/*.json
+/outputs/**/*.png
+
+# Keep folder placeholders
+!/outputs/**/.gitkeep
+# Generated datasets
+/dataset/raw/*.csv
+/dataset/processed/*.csv
