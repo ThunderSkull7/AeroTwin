@@ -14,6 +14,7 @@ import uvicorn
 from backend.app.api.health import health_check
 from backend.app.core.config import Settings, load_settings
 from backend.app.core.logging import configure_logging
+from backend.app.inference import ModelManager
 
 
 def _error_response(
@@ -59,10 +60,22 @@ async def _unhandled_exception_handler(request: Request, exc: Exception) -> JSON
     )
 
 
-def create_app(settings: Settings | None = None) -> Starlette:
+def create_app(
+    settings: Settings | None = None,
+    model_manager: ModelManager | None = None,
+) -> Starlette:
     """Construct and configure the Starlette ASGI application."""
     resolved_settings = settings if settings is not None else load_settings()
     logger = configure_logging(resolved_settings.log_level)
+
+    resolved_manager = model_manager or ModelManager(
+        model_path=resolved_settings.model_path,
+        device=resolved_settings.model_device,
+        allow_mock_fallback=resolved_settings.allow_mock_fallback,
+        logger=logger,
+    )
+    if resolved_settings.model_path and model_manager is None:
+        resolved_manager.load_model()
 
     middleware = [
         Middleware(
@@ -90,12 +103,7 @@ def create_app(settings: Settings | None = None) -> Starlette:
     )
     application.state.settings = resolved_settings
     application.state.logger = logger
-    application.state.model_status = {
-        "state": "not_loaded",
-        "mode": "mock",
-        "checkpoint": None,
-        "device": "cpu",
-    }
+    application.state.model_manager = resolved_manager
     return application
 
 

@@ -62,6 +62,23 @@ class HealthEndpointTests(unittest.TestCase):
         payload = response.json()
         self.assertEqual(payload["error"]["code"], "NOT_FOUND")
 
+    def test_health_stays_online_when_configured_model_missing(self) -> None:
+        app_with_missing_model = create_app(
+            Settings(
+                environment="test",
+                model_path="models/missing_heat_pinn.pth",
+                allow_mock_fallback=False,
+            )
+        )
+        response = request_asgi(app_with_missing_model, "GET", "/health")
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(payload["status"], "ok")
+        self.assertEqual(payload["model"]["state"], "failed")
+        self.assertEqual(payload["model"]["mode"], "unavailable")
+        self.assertEqual(payload["model"]["checkpoint"], "missing_heat_pinn.pth")
+        self.assertIn("error", payload["model"])
+
 
 if __name__ == "__main__":
     unittest.main()

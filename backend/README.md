@@ -30,6 +30,7 @@ backend/
 - System flow & layer boundaries: [docs/architecture/backend-flow.md](../docs/architecture/backend-flow.md)
 - Backend responsibilities & open team questions: [docs/api/backend-requirements.md](../docs/api/backend-requirements.md)
 - Forward prediction API contract (v1): [docs/api/prediction-contract.md](../docs/api/prediction-contract.md)
+- Model artifact & inference lifecycle: [docs/api/model-serving.md](../docs/api/model-serving.md)
 
 ## Local Setup & Startup
 

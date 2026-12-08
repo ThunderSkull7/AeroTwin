@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Mapping
 
 VALID_LOG_LEVELS = {"CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"}
+VALID_MODEL_DEVICES = {"auto", "cpu", "cuda"}
 DEFAULT_CORS_ORIGINS = (
     "http://localhost:5173",
     "http://127.0.0.1:5173",
@@ -56,6 +57,15 @@ def _parse_cors_origins(raw_origins: str | None) -> tuple[str, ...]:
     return origins or DEFAULT_CORS_ORIGINS
 
 
+def _parse_bool(raw_value: str, var_name: str) -> bool:
+    normalized = raw_value.strip().lower()
+    if normalized in {"1", "true", "yes", "on"}:
+        return True
+    if normalized in {"0", "false", "no", "off"}:
+        return False
+    raise ValueError(f"{var_name} must be a boolean string, got {raw_value!r}.")
+
+
 @dataclass(frozen=True)
 class Settings:
     """Immutable runtime configuration for the backend service."""
@@ -66,6 +76,9 @@ class Settings:
     backend_port: int = 8000
     log_level: str = "INFO"
     cors_allow_origins: tuple[str, ...] = DEFAULT_CORS_ORIGINS
+    model_path: str | None = None
+    allow_mock_fallback: bool = True
+    model_device: str = "cpu"
 
 
 def load_settings(
@@ -103,6 +116,17 @@ def load_settings(
     cors_allow_origins = _parse_cors_origins(
         get_value("CORS_ALLOW_ORIGINS", "")
     )
+    raw_model_path = get_value("AEROTWIN_MODEL_PATH", "").strip()
+    model_path = raw_model_path or None
+    allow_mock_fallback = _parse_bool(
+        get_value("AEROTWIN_ALLOW_MOCK_FALLBACK", "true"),
+        "AEROTWIN_ALLOW_MOCK_FALLBACK",
+    )
+    model_device = get_value("AEROTWIN_DEVICE", "cpu").strip().lower()
+    if model_device not in VALID_MODEL_DEVICES:
+        raise ValueError(
+            f"AEROTWIN_DEVICE must be one of {sorted(VALID_MODEL_DEVICES)}, got {model_device!r}."
+        )
 
     return Settings(
         environment=environment,
@@ -110,4 +134,7 @@ def load_settings(
         backend_port=backend_port,
         log_level=log_level,
         cors_allow_origins=cors_allow_origins,
+        model_path=model_path,
+        allow_mock_fallback=allow_mock_fallback,
+        model_device=model_device,
     )

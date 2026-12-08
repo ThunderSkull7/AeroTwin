@@ -22,6 +22,9 @@ class ConfigLoadingTests(unittest.TestCase):
             backend_port=8000,
             log_level="INFO",
             cors_allow_origins=DEFAULT_CORS_ORIGINS,
+            model_path=None,
+            allow_mock_fallback=True,
+            model_device="cpu",
         ))
 
     def test_loads_values_from_env_file_and_respects_process_env_precedence(self) -> None:
@@ -73,6 +76,31 @@ class ConfigLoadingTests(unittest.TestCase):
             load_settings(
                 env_file=Path("nonexistent.env"),
                 environ={"BACKEND_HOST": "   "},
+            )
+
+    def test_parses_model_serving_environment_variables(self) -> None:
+        settings = load_settings(
+            env_file=Path("nonexistent.env"),
+            environ={
+                "AEROTWIN_MODEL_PATH": "models/heat_pinn.pth",
+                "AEROTWIN_ALLOW_MOCK_FALLBACK": "false",
+                "AEROTWIN_DEVICE": "auto",
+            },
+        )
+        self.assertEqual(settings.model_path, "models/heat_pinn.pth")
+        self.assertFalse(settings.allow_mock_fallback)
+        self.assertEqual(settings.model_device, "auto")
+
+    def test_rejects_invalid_model_device_or_mock_flag(self) -> None:
+        with self.assertRaises(ValueError):
+            load_settings(
+                env_file=Path("nonexistent.env"),
+                environ={"AEROTWIN_DEVICE": "tpu"},
+            )
+        with self.assertRaises(ValueError):
+            load_settings(
+                env_file=Path("nonexistent.env"),
+                environ={"AEROTWIN_ALLOW_MOCK_FALLBACK": "maybe"},
             )
 
 
