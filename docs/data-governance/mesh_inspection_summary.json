@@ -1,0 +1,56 @@
+{
+  "file_path": "C:\\Users\\Samarth\\AeroTwin\\data\\meshes\\turbine_blade.stl",
+  "file_size_bytes": 236084,
+  "sha256_checksum": "B6196C07D064D0CAAE107F3A10A25EF86EAB5824EC5D18512441941924543459",
+  "triangle_count": 4720,
+  "vertex_count_raw": 14160,
+  "unique_vertices": 2360,
+  "unique_edges": 7076,
+  "manifold_edges": 7074,
+  "boundary_edges": 0,
+  "non_manifold_edges": 2,
+  "pinched_edges": 2,
+  "degenerate_triangles": 4,
+  "degenerate_triangle_indices": [
+    116,
+    117,
+    4718,
+    4719
+  ],
+  "bbox_min": [
+    -0.06704545021057129,
+    -0.0009972804691642523,
+    0.0
+  ],
+  "bbox_max": [
+    0.0009996641892939806,
+    0.03799999877810478,
+    0.019999999552965164
+  ],
+  "bbox_span": [
+    0.06804511439986527,
+    0.038997279247269034,
+    0.019999999552965164
+  ],
+  "centroid": [
+    -0.03787491494662969,
+    0.015850986200647177,
+    0.009999999806554676
+  ],
+  "total_surface_area": 0.004438473632579321,
+  "signed_volume": 1.1738159628293943e-05,
+  "axis_orientation": {
+    "span_axis": "z (root z=0 \u2192 tip z=0.02)",
+    "cross_section_plane": "xy (chord \u00d7 thickness)",
+    "x_axis": "chord (leading edge x\u2248-0.067 \u2192 trailing edge x\u22480.001)",
+    "y_axis": "thickness/camber (y\u2248-0.001 \u2192 +0.038)",
+    "z_axis": "span (root z=0 \u2192 tip z=0.02)"
+  },
+  "units_assessment": "meters (SI) \u2014 consistent with ~68 mm chord, 20 mm span blade segment",
+  "outward_normals": true,
+  "normal_consistency": 0.9999999749493323,
+  "warnings": [
+    "4 degenerate/zero-area triangles found (indices: [116, 117, 4718, 4719])",
+    "2 pinched/non-manifold edges (multiplicity >= 6)"
+  ]
+}
