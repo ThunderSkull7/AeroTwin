@@ -46,16 +46,16 @@ class AeroTwinModel(nn.Module):
     def __init__(self):
         super().__init__()
 
-        self.network = nn.Sequential(nn.Linear(4, 64),
+        self.network = nn.Sequential(nn.Linear(4, 34),
                                      nn.Tanh(),
                                      
-                                     nn.Linear(64, 64),
+                                     nn.Linear(34, 34),
                                      nn.Tanh(),
                                      
-                                     nn.Linear(64, 64),
+                                     nn.Linear(34, 34),
                                      nn.Tanh(),
                                      
-                                     nn.Linear(64, 1))
+                                     nn.Linear(34, 1))
     def forward(self, x):
         return self.network(x)
 
