@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import EmptyState from '../components/EmptyState'
 import MetricItem from '../components/MetricItem'
 import SectionPanel from '../components/SectionPanel'
@@ -11,7 +12,15 @@ const NAV_ITEMS = [
   { href: '#analytics', label: 'Analytics' },
 ]
 
+const VIEWER_STATUS_LABELS = {
+  loading: 'Loading mesh',
+  ready: 'Mesh loaded',
+  error: 'Mesh error',
+}
+
 export default function App() {
+  const [viewerStatus, setViewerStatus] = useState('loading')
+
   return (
     <div className="dashboard">
       <header className="dashboard-header">
@@ -39,10 +48,10 @@ export default function App() {
           id="viewer"
           title="3D Viewer"
           subtitle="Spatial field & geometry viewport"
-          status="Scene ready"
+          status={VIEWER_STATUS_LABELS[viewerStatus] || 'Scene ready'}
           className="viewer-panel"
         >
-          <ThreeViewport />
+          <ThreeViewport onStatusChange={setViewerStatus} />
         </SectionPanel>
 
         <aside className="side-column">

@@ -34,6 +34,12 @@
   pointer-events: none;
 }
 
+.three-viewport-overlay--error {
+  color: #991b1b;
+  background-color: rgba(254, 242, 242, 0.95);
+  border-color: #fca5a5;
+}
+
 @media (max-width: 768px) {
   .three-viewport-wrapper,
   .three-viewport-canvas {
