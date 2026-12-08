@@ -1,0 +1,7 @@
+# AeroTwin Backend Dependencies
+# Matches versions verified in aerotwin_env (Python 3.11)
+starlette>=1.10.0,<2.0.0
+uvicorn>=0.55.0,<1.0.0
+jsonschema>=4.26.0,<5.0.0
+anyio>=4.16.0,<5.0.0
+requests>=2.34.2,<3.0.0

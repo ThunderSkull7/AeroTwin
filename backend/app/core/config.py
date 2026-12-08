@@ -1,0 +1,113 @@
+"""Environment-based configuration loading for the AeroTwin backend."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Mapping
+
+VALID_LOG_LEVELS = {"CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"}
+DEFAULT_CORS_ORIGINS = (
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+)
+
+
+def parse_env_file(env_path: Path) -> dict[str, str]:
+    """Parse key=value pairs from a .env file without external dependencies."""
+    if not env_path.is_file():
+        return {}
+
+    values: dict[str, str] = {}
+    for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[len("export ") :].strip()
+        if "=" not in line:
+            continue
+        key, val = line.split("=", 1)
+        key = key.strip()
+        val = val.strip()
+        if not key:
+            continue
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in {"'", '"'}:
+            val = val[1:-1]
+        values[key] = val
+    return values
+
+
+def _parse_port(raw_port: str) -> int:
+    try:
+        port = int(raw_port)
+    except ValueError as exc:
+        raise ValueError(f"BACKEND_PORT must be an integer, got {raw_port!r}.") from exc
+    if not 1 <= port <= 65535:
+        raise ValueError(f"BACKEND_PORT must be between 1 and 65535, got {port}.")
+    return port
+
+
+def _parse_cors_origins(raw_origins: str | None) -> tuple[str, ...]:
+    if not raw_origins:
+        return DEFAULT_CORS_ORIGINS
+    origins = tuple(item.strip() for item in raw_origins.split(",") if item.strip())
+    return origins or DEFAULT_CORS_ORIGINS
+
+
+@dataclass(frozen=True)
+class Settings:
+    """Immutable runtime configuration for the backend service."""
+
+    service_name: str = "aerotwin-backend"
+    environment: str = "development"
+    backend_host: str = "localhost"
+    backend_port: int = 8000
+    log_level: str = "INFO"
+    cors_allow_origins: tuple[str, ...] = DEFAULT_CORS_ORIGINS
+
+
+def load_settings(
+    env_file: Path | str | None = None,
+    environ: Mapping[str, str] | None = None,
+) -> Settings:
+    """Load backend settings from process environment with optional .env fallback.
+
+    Process environment variables always take precedence over `.env` values.
+    """
+    resolved_env_file = Path(env_file) if env_file is not None else Path(".env")
+    file_values = parse_env_file(resolved_env_file)
+    process_env = os.environ if environ is None else environ
+
+    def get_value(key: str, default: str) -> str:
+        if key in process_env and process_env[key] != "":
+            return process_env[key]
+        if key in file_values and file_values[key] != "":
+            return file_values[key]
+        return default
+
+    environment = get_value("AEROTWIN_ENV", "development").strip()
+    backend_host = get_value("BACKEND_HOST", "localhost").strip()
+    if not backend_host:
+        raise ValueError("BACKEND_HOST must not be empty.")
+
+    backend_port = _parse_port(get_value("BACKEND_PORT", "8000").strip())
+
+    log_level = get_value("LOG_LEVEL", "INFO").strip().upper()
+    if log_level not in VALID_LOG_LEVELS:
+        raise ValueError(
+            f"LOG_LEVEL must be one of {sorted(VALID_LOG_LEVELS)}, got {log_level!r}."
+        )
+
+    cors_allow_origins = _parse_cors_origins(
+        get_value("CORS_ALLOW_ORIGINS", "")
+    )
+
+    return Settings(
+        environment=environment,
+        backend_host=backend_host,
+        backend_port=backend_port,
+        log_level=log_level,
+        cors_allow_origins=cors_allow_origins,
+    )

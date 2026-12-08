@@ -30,6 +30,54 @@ backend/
 - System flow & layer boundaries: [docs/architecture/backend-flow.md](../docs/architecture/backend-flow.md)
 - Backend responsibilities, initial API outline & unresolved team items: [docs/api/backend-requirements.md](../docs/api/backend-requirements.md)
 
+## Local Setup & Startup
+
+Run commands from the repository root (`AeroTwin/`):
+
+1. **Activate the virtual environment and install backend dependencies:**
+
+   ```powershell
+   .\aerotwin_env\Scripts\Activate.ps1
+   pip install -r backend/requirements.txt
+   ```
+
+2. **Create a local `.env` from the root template (never commit `.env`):**
+
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+
+   Supported environment variables:
+   - `AEROTWIN_ENV` (default: `development`)
+   - `BACKEND_HOST` (default: `localhost`)
+   - `BACKEND_PORT` (default: `8000`, valid range `1–65535`)
+   - `LOG_LEVEL` (default: `INFO`; `CRITICAL`, `ERROR`, `WARNING`, `INFO`, `DEBUG`)
+   - `CORS_ALLOW_ORIGINS` (optional comma-separated list; defaults to `http://localhost:5173,http://127.0.0.1:5173`)
+
+3. **Start the backend server:**
+
+   ```powershell
+   python -m uvicorn backend.app.main:app --host localhost --port 8000
+   ```
+
+   Or using the `.env` / environment configuration directly:
+
+   ```powershell
+   python -m backend.app.main
+   ```
+
+4. **Verify health endpoint:**
+
+   ```powershell
+   Invoke-RestMethod http://localhost:8000/health
+   ```
+
+5. **Run backend tests:**
+
+   ```powershell
+   python -m unittest discover -s backend/tests -v
+   ```
+
 ## Branch & Pull Request Conventions
 
 - Develop and commit exclusively on the `sairam` branch.

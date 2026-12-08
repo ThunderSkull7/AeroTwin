@@ -1,0 +1,67 @@
+"""Tests for the backend ASGI entrypoint and /health endpoint."""
+
+from __future__ import annotations
+
+import unittest
+
+from backend.app.core.config import Settings
+from backend.app.main import create_app
+from backend.tests.asgi_client import request_asgi
+
+
+class HealthEndpointTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.app = create_app(
+            Settings(
+                environment="test",
+                backend_host="127.0.0.1",
+                backend_port=8000,
+                log_level="WARNING",
+            )
+        )
+
+    def test_health_returns_ok_and_model_state(self) -> None:
+        response = request_asgi(self.app, "GET", "/health")
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(payload["status"], "ok")
+        self.assertEqual(payload["service"], "aerotwin-backend")
+        self.assertEqual(payload["environment"], "test")
+        self.assertEqual(
+            payload["model"],
+            {
+                "state": "not_loaded",
+                "mode": "mock",
+                "checkpoint": None,
+                "device": "cpu",
+            },
+        )
+
+    def test_health_includes_cors_header_for_allowed_origin(self) -> None:
+        response = request_asgi(
+            self.app,
+            "GET",
+            "/health",
+            headers={"Origin": "http://localhost:5173"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.headers.get("access-control-allow-origin"),
+            "http://localhost:5173",
+        )
+
+    def test_post_health_returns_json_method_not_allowed(self) -> None:
+        response = request_asgi(self.app, "POST", "/health")
+        self.assertEqual(response.status_code, 405)
+        payload = response.json()
+        self.assertEqual(payload["error"]["code"], "METHOD_NOT_ALLOWED")
+
+    def test_unknown_route_returns_json_not_found(self) -> None:
+        response = request_asgi(self.app, "GET", "/does-not-exist")
+        self.assertEqual(response.status_code, 404)
+        payload = response.json()
+        self.assertEqual(payload["error"]["code"], "NOT_FOUND")
+
+
+if __name__ == "__main__":
+    unittest.main()

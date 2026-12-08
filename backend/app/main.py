@@ -1,0 +1,112 @@
+"""ASGI application factory and entrypoint for the AeroTwin backend."""
+
+from __future__ import annotations
+
+from starlette.applications import Starlette
+from starlette.exceptions import HTTPException
+from starlette.middleware import Middleware
+from starlette.middleware.cors import CORSMiddleware
+from starlette.requests import Request
+from starlette.responses import JSONResponse
+from starlette.routing import Route
+import uvicorn
+
+from backend.app.api.health import health_check
+from backend.app.core.config import Settings, load_settings
+from backend.app.core.logging import configure_logging
+
+
+def _error_response(
+    status_code: int,
+    code: str,
+    message: str,
+    details: list[dict] | None = None,
+) -> JSONResponse:
+    return JSONResponse(
+        {
+            "error": {
+                "code": code,
+                "message": message,
+                "details": details or [],
+            }
+        },
+        status_code=status_code,
+    )
+
+
+async def _http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:
+    code_map = {
+        400: "BAD_REQUEST",
+        404: "NOT_FOUND",
+        405: "METHOD_NOT_ALLOWED",
+        422: "VALIDATION_ERROR",
+        503: "MODEL_UNAVAILABLE",
+    }
+    return _error_response(
+        status_code=exc.status_code,
+        code=code_map.get(exc.status_code, "HTTP_ERROR"),
+        message=str(exc.detail),
+    )
+
+
+async def _unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    logger = request.app.state.logger
+    logger.exception("Unhandled backend exception on %s", request.url.path)
+    return _error_response(
+        status_code=500,
+        code="INTERNAL_ERROR",
+        message="An internal backend error occurred.",
+    )
+
+
+def create_app(settings: Settings | None = None) -> Starlette:
+    """Construct and configure the Starlette ASGI application."""
+    resolved_settings = settings if settings is not None else load_settings()
+    logger = configure_logging(resolved_settings.log_level)
+
+    middleware = [
+        Middleware(
+            CORSMiddleware,
+            allow_origins=list(resolved_settings.cors_allow_origins),
+            allow_methods=["GET", "POST", "OPTIONS"],
+            allow_headers=["*"],
+        )
+    ]
+
+    routes = [
+        Route("/health", endpoint=health_check, methods=["GET"]),
+    ]
+
+    exception_handlers = {
+        HTTPException: _http_exception_handler,
+        Exception: _unhandled_exception_handler,
+    }
+
+    application = Starlette(
+        debug=False,
+        routes=routes,
+        middleware=middleware,
+        exception_handlers=exception_handlers,
+    )
+    application.state.settings = resolved_settings
+    application.state.logger = logger
+    application.state.model_status = {
+        "state": "not_loaded",
+        "mode": "mock",
+        "checkpoint": None,
+        "device": "cpu",
+    }
+    return application
+
+
+app = create_app()
+
+
+if __name__ == "__main__":
+    runtime_settings = app.state.settings
+    uvicorn.run(
+        "backend.app.main:app",
+        host=runtime_settings.backend_host,
+        port=runtime_settings.backend_port,
+        log_level=runtime_settings.log_level.lower(),
+    )
