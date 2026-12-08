@@ -48,9 +48,9 @@ These constants come from Samarth's Day 2–3 math and geometry specs (`governin
 
 ---
 
-## 4. Initial API Request/Response Outline (Draft — Pending Day 3 Lock-In)
+## 4. Initial API Request/Response Outline (Superseded for Forward Prediction by `prediction-contract.md`)
 
-> **Note:** Route paths and payload shapes below are an initial proposal for review with Shafi and Shahab before Day 3 contract freeze. Field names follow `notation_and_parameters.md`.
+> **Note:** The forward prediction request, validation, success, and error formats are now specified in detail in [prediction-contract.md](prediction-contract.md). Field names follow `notation_and_parameters.md`.
 
 ### 4.1 `GET /health` — Service & Model Readiness
 
