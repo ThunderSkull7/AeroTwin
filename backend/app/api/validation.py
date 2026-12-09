@@ -1,347 +1,225 @@
+"""Request payload and coordinate validation for AeroTwin predictions."""
 
-"""Validation helpers for AeroTwin prediction requests."""
+from __future__ import annotations
 
+from dataclasses import dataclass
 import math
-
+from typing import Any
 
 MAX_BATCH_SIZE = 20000
+TIME_MIN_S = 0.0
+TIME_MAX_S = 10.0
 
-DOMAIN_BOUNDS = {
+DOMAIN_BOUNDS: dict[str, tuple[float, float]] = {
     "x": (-0.067045, 0.001000),
     "y": (-0.000997, 0.038000),
     "z": (0.000000, 0.020000),
-    "t": (0.0, 10.0),
 }
 
-COORDINATE_FIELDS = {"x", "y", "z", "t"}
-ALLOWED_OPTIONS = {"allow_mock", "enforce_domain_bounds"}
+COORD_KEYS = ("x", "y", "z", "t")
+ALLOWED_TOP_LEVEL_KEYS = frozenset((*COORD_KEYS, "coordinates", "options"))
+ALLOWED_COORD_KEYS = frozenset(COORD_KEYS)
+ALLOWED_OPTION_KEYS = frozenset(("allow_mock", "enforce_domain_bounds"))
 
 
-class PayloadValidationError(ValueError):
-    """Raised when a prediction payload is invalid."""
+class PayloadValidationError(Exception):
+    """Raised when a prediction request payload fails contract validation."""
 
-    def __init__(self, details):
-        super().__init__("Invalid prediction payload.")
-        self.details = details
+    def __init__(
+        self,
+        message: str,
+        *,
+        status_code: int = 422,
+        code: str = "VALIDATION_ERROR",
+        details: list[dict[str, Any]] | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.code = code
+        self.message = message
+        self.details = details or []
 
 
-def _error(field, reason, message):
-    """Create a consistent validation error."""
-    return {
-        "field": field,
-        "reason": reason,
-        "message": message,
-    }
+@dataclass(frozen=True)
+class ValidatedPredictionRequest:
+    """Validated prediction request ready for the inference interface."""
+
+    mode: str
+    coordinates: tuple[tuple[float, float, float, float], ...]
+    allow_mock: bool = True
+    enforce_domain_bounds: bool = True
+
+
+def _validate_number(value: Any, field: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise PayloadValidationError(
+            f"Field '{field}' must be a finite number.",
+            details=[{"field": field, "reason": "must_be_finite_number"}],
+        )
+    numeric = float(value)
+    if not math.isfinite(numeric):
+        raise PayloadValidationError(
+            f"Field '{field}' must be finite (NaN/Infinity not allowed).",
+            details=[{"field": field, "reason": "must_be_finite"}],
+        )
+    return numeric
 
 
 def _validate_point(
-    point,
-    index,
-    enforce_domain_bounds=True,
-    batch_mode=True,
-):
-    """Validate one coordinate point."""
-
-    prefix = f"coordinates[{index}]" if batch_mode else ""
-
+    point: Any,
+    *,
+    prefix: str,
+    enforce_domain_bounds: bool,
+) -> tuple[float, float, float, float]:
     if not isinstance(point, dict):
-        raise PayloadValidationError([
-            _error(
-                prefix or "body",
-                "invalid_type",
-                "Each coordinate must be an object.",
-            )
-        ])
-
-    details = []
-    validated_point = {}
-
-    # Reject unknown coordinate fields.
-    unknown_fields = set(point.keys()) - COORDINATE_FIELDS
-
-    for field in sorted(unknown_fields):
-        field_name = f"{prefix}.{field}" if prefix else field
-
-        details.append(
-            _error(
-                field_name,
-                "unknown_field",
-                f"Unknown coordinate field: {field}.",
-            )
+        raise PayloadValidationError(
+            f"Coordinate entry '{prefix or 'body'}' must be a JSON object.",
+            details=[{"field": prefix or "body", "reason": "must_be_object"}],
         )
 
-    # Validate required coordinates.
-    for field in ("x", "y", "z", "t"):
-        field_name = f"{prefix}.{field}" if prefix else field
+    if prefix:
+        extra_keys = sorted(set(point.keys()) - ALLOWED_COORD_KEYS)
+        if extra_keys:
+            field_name = f"{prefix}.{extra_keys[0]}"
+            raise PayloadValidationError(
+                f"Unsupported field '{field_name}'.",
+                details=[{"field": field_name, "reason": "unexpected_field"}],
+            )
 
-        if field not in point:
-            details.append(
-                _error(
-                    field_name,
-                    "missing_field",
-                    f"Missing required field: {field}.",
+    values: dict[str, float] = {}
+    for key in COORD_KEYS:
+        field_name = f"{prefix}.{key}" if prefix else key
+        if key not in point:
+            raise PayloadValidationError(
+                f"Missing required field '{field_name}'.",
+                details=[{"field": field_name, "reason": "missing_required"}],
+            )
+        values[key] = _validate_number(point[key], field_name)
+
+    t_val = values["t"]
+    if t_val < TIME_MIN_S or t_val > TIME_MAX_S:
+        t_field = f"{prefix}.t" if prefix else "t"
+        raise PayloadValidationError(
+            f"Field '{t_field}' must be within [{TIME_MIN_S}, {TIME_MAX_S}] seconds.",
+            details=[{"field": t_field, "reason": "out_of_time_window"}],
+        )
+
+    if enforce_domain_bounds:
+        for axis, (low, high) in DOMAIN_BOUNDS.items():
+            val = values[axis]
+            if val < low or val > high:
+                axis_field = f"{prefix}.{axis}" if prefix else axis
+                raise PayloadValidationError(
+                    f"Field '{axis_field}' must be within [{low}, {high}] m.",
+                    details=[{"field": axis_field, "reason": "out_of_domain_bounds"}],
                 )
-            )
-            continue
 
-        value = point[field]
-
-        # Reject booleans and non-numeric values.
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            details.append(
-                _error(
-                    field_name,
-                    "invalid_type",
-                    "Value must be a finite number.",
-                )
-            )
-            continue
-
-        try:
-            numeric_value = float(value)
-        except (OverflowError, ValueError):
-            details.append(
-                _error(
-                    field_name,
-                    "not_finite",
-                    "Value must be finite.",
-                )
-            )
-            continue
-
-        # Reject NaN and infinity.
-        if not math.isfinite(numeric_value):
-            details.append(
-                _error(
-                    field_name,
-                    "not_finite",
-                    "Value must be finite.",
-                )
-            )
-            continue
-
-        low, high = DOMAIN_BOUNDS[field]
-
-        # Time bounds are always enforced.
-        # Spatial bounds can optionally be disabled.
-        should_check = field == "t" or enforce_domain_bounds
-
-        if should_check and not low <= numeric_value <= high:
-            details.append({
-                "field": field_name,
-                "reason": "out_of_range",
-                "message": (
-                    f"{field} must be between {low} and {high}."
-                ),
-                "value": numeric_value,
-                "allowed_range": [low, high],
-            })
-            continue
-
-        validated_point[field] = numeric_value
-
-    if details:
-        raise PayloadValidationError(details)
-
-    return validated_point
+    return (values["x"], values["y"], values["z"], values["t"])
 
 
-def validate_prediction_payload(payload):
-    """
-    Validate a single-point or batch prediction request.
+def _parse_options(raw_options: Any) -> tuple[bool, bool]:
+    if raw_options is None:
+        return True, True
+    if not isinstance(raw_options, dict):
+        raise PayloadValidationError(
+            "Field 'options' must be a JSON object.",
+            details=[{"field": "options", "reason": "must_be_object"}],
+        )
 
-    Supported formats:
+    extra_option_keys = sorted(set(raw_options.keys()) - ALLOWED_OPTION_KEYS)
+    if extra_option_keys:
+        field_name = f"options.{extra_option_keys[0]}"
+        raise PayloadValidationError(
+            f"Unsupported field '{field_name}'.",
+            details=[{"field": field_name, "reason": "unexpected_field"}],
+        )
 
-    Single point:
-        {
-            "x": -0.03,
-            "y": 0.015,
-            "z": 0.01,
-            "t": 2.5
-        }
-
-    Batch:
-        {
-            "coordinates": [
-                {
-                    "x": -0.03,
-                    "y": 0.015,
-                    "z": 0.01,
-                    "t": 2.5
-                }
-            ]
-        }
-
-    Returns:
-        A list of validated coordinate dictionaries.
-    """
-
-    # Request body must be a JSON object.
-    if not isinstance(payload, dict):
-        raise PayloadValidationError([
-            _error(
-                "body",
-                "invalid_type",
-                "Request body must be a JSON object.",
-            )
-        ])
-
-    # Validate options.
-    options = payload.get("options", {})
-
-    if not isinstance(options, dict):
-        raise PayloadValidationError([
-            _error(
-                "options",
-                "invalid_type",
-                "Options must be an object.",
-            )
-        ])
-
-    # Reject unknown options.
-    unknown_options = set(options.keys()) - ALLOWED_OPTIONS
-
-    if unknown_options:
-        raise PayloadValidationError([
-            _error(
-                f"options.{key}",
-                "unknown_field",
-                f"Unknown option: {key}.",
-            )
-            for key in sorted(unknown_options)
-        ])
-
-    allow_mock = options.get("allow_mock", True)
-    enforce_bounds = options.get("enforce_domain_bounds", True)
-
+    allow_mock = raw_options.get("allow_mock", True)
     if not isinstance(allow_mock, bool):
-        raise PayloadValidationError([
-            _error(
-                "options.allow_mock",
-                "invalid_type",
-                "allow_mock must be a boolean.",
-            )
-        ])
-
-    if not isinstance(enforce_bounds, bool):
-        raise PayloadValidationError([
-            _error(
-                "options.enforce_domain_bounds",
-                "invalid_type",
-                "enforce_domain_bounds must be a boolean.",
-            )
-        ])
-
-    # Identify the request format.
-    has_coordinates = "coordinates" in payload
-
-    has_single_coordinates = bool(
-        COORDINATE_FIELDS.intersection(payload.keys())
-    )
-
-    # Do not allow both formats together.
-    if has_coordinates and has_single_coordinates:
-        raise PayloadValidationError([
-            _error(
-                "body",
-                "invalid_payload_mode",
-                "Provide either coordinates or x, y, z, t, not both.",
-            )
-        ])
-
-    if not has_coordinates and not has_single_coordinates:
-        raise PayloadValidationError([
-            _error(
-                "body",
-                "invalid_payload_mode",
-                "Provide either coordinates or x, y, z, t.",
-            )
-        ])
-
-    # --------------------------------------------------
-    # Single-point prediction
-    # --------------------------------------------------
-
-    if has_single_coordinates:
-
-        allowed_keys = COORDINATE_FIELDS | {"options"}
-        unknown_fields = set(payload.keys()) - allowed_keys
-
-        if unknown_fields:
-            raise PayloadValidationError([
-                _error(
-                    key,
-                    "unknown_field",
-                    f"Unknown request field: {key}.",
-                )
-                for key in sorted(unknown_fields)
-            ])
-
-        # IMPORTANT:
-        # Remove options before validating coordinate fields.
-        coordinate_data = {
-            key: payload[key]
-            for key in COORDINATE_FIELDS
-            if key in payload
-        }
-
-        return [
-            _validate_point(
-                coordinate_data,
-                index=0,
-                enforce_domain_bounds=enforce_bounds,
-                batch_mode=False,
-            )
-        ]
-
-    # --------------------------------------------------
-    # Batch prediction
-    # --------------------------------------------------
-
-    allowed_keys = {"coordinates", "options"}
-    unknown_fields = set(payload.keys()) - allowed_keys
-
-    if unknown_fields:
-        raise PayloadValidationError([
-            _error(
-                key,
-                "unknown_field",
-                f"Unknown request field: {key}.",
-            )
-            for key in sorted(unknown_fields)
-        ])
-
-    points = payload["coordinates"]
-
-    if not isinstance(points, list):
-        raise PayloadValidationError([
-            _error(
-                "coordinates",
-                "invalid_type",
-                "Coordinates must be an array.",
-            )
-        ])
-
-    # Reject empty and oversized batches.
-    if not 1 <= len(points) <= MAX_BATCH_SIZE:
-        raise PayloadValidationError([
-            _error(
-                "coordinates",
-                "invalid_batch_size",
-                f"Batch must contain 1 to {MAX_BATCH_SIZE} points.",
-            )
-        ])
-
-    validated_points = []
-
-    for index, point in enumerate(points):
-        validated_points.append(
-            _validate_point(
-                point,
-                index=index,
-                enforce_domain_bounds=enforce_bounds,
-                batch_mode=True,
-            )
+        raise PayloadValidationError(
+            "Field 'options.allow_mock' must be a boolean.",
+            details=[{"field": "options.allow_mock", "reason": "must_be_boolean"}],
         )
 
-    return validated_points
+    enforce_domain_bounds = raw_options.get("enforce_domain_bounds", True)
+    if not isinstance(enforce_domain_bounds, bool):
+        raise PayloadValidationError(
+            "Field 'options.enforce_domain_bounds' must be a boolean.",
+            details=[{"field": "options.enforce_domain_bounds", "reason": "must_be_boolean"}],
+        )
+
+    return allow_mock, enforce_domain_bounds
+
+
+def validate_prediction_payload(payload: Any) -> ValidatedPredictionRequest:
+    """Validate a parsed JSON prediction payload against the v1 API contract."""
+    if not isinstance(payload, dict):
+        raise PayloadValidationError(
+            "Request body must be a JSON object.",
+            status_code=400,
+            code="BAD_REQUEST",
+            details=[{"field": "body", "reason": "must_be_object"}],
+        )
+
+    extra_top_keys = sorted(set(payload.keys()) - ALLOWED_TOP_LEVEL_KEYS)
+    if extra_top_keys:
+        raise PayloadValidationError(
+            f"Unsupported field '{extra_top_keys[0]}'.",
+            details=[{"field": extra_top_keys[0], "reason": "unexpected_field"}],
+        )
+
+    allow_mock, enforce_domain_bounds = _parse_options(payload.get("options"))
+
+    has_single = any(k in payload for k in COORD_KEYS)
+    has_batch = "coordinates" in payload
+
+    if has_single and has_batch:
+        raise PayloadValidationError(
+            "Provide either top-level (x, y, z, t) or 'coordinates', not both.",
+            details=[{"field": "coordinates", "reason": "mutually_exclusive"}],
+        )
+    if not has_single and not has_batch:
+        raise PayloadValidationError(
+            "Request must provide either top-level (x, y, z, t) or 'coordinates'.",
+            details=[{"field": "body", "reason": "missing_coordinates"}],
+        )
+
+    if has_single:
+        coord = _validate_point(
+            payload,
+            prefix="",
+            enforce_domain_bounds=enforce_domain_bounds,
+        )
+        return ValidatedPredictionRequest(
+            mode="single",
+            coordinates=(coord,),
+            allow_mock=allow_mock,
+            enforce_domain_bounds=enforce_domain_bounds,
+        )
+
+    raw_coords = payload["coordinates"]
+    if not isinstance(raw_coords, list):
+        raise PayloadValidationError(
+            "Field 'coordinates' must be an array of coordinate objects.",
+            details=[{"field": "coordinates", "reason": "must_be_array"}],
+        )
+    if len(raw_coords) == 0 or len(raw_coords) > MAX_BATCH_SIZE:
+        raise PayloadValidationError(
+            f"Field 'coordinates' must contain between 1 and {MAX_BATCH_SIZE} items.",
+            details=[{"field": "coordinates", "reason": "invalid_batch_size"}],
+        )
+
+    validated = tuple(
+        _validate_point(
+            item,
+            prefix=f"coordinates[{idx}]",
+            enforce_domain_bounds=enforce_domain_bounds,
+        )
+        for idx, item in enumerate(raw_coords)
+    )
+    return ValidatedPredictionRequest(
+        mode="batch",
+        coordinates=validated,
+        allow_mock=allow_mock,
+        enforce_domain_bounds=enforce_domain_bounds,
+    )

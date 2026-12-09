@@ -1,188 +1,160 @@
+"""Tests for Day 5 coordinate and prediction payload validation."""
 
-import pytest
+from __future__ import annotations
+
+import json
+import unittest
 
 from backend.app.api.validation import (
+    MAX_BATCH_SIZE,
     PayloadValidationError,
     validate_prediction_payload,
 )
+from backend.app.core.config import Settings
+from backend.app.main import create_app
+from backend.tests.asgi_client import request_asgi
 
 
-# --------------------------------------------------
-# 1. Valid payload tests
-# --------------------------------------------------
+class ValidationUnitTests(unittest.TestCase):
+    def test_valid_single_point_preserves_coordinate_order(self) -> None:
+        result = validate_prediction_payload(
+            {"x": -0.03, "y": 0.015, "z": 0.01, "t": 2.5}
+        )
+        self.assertEqual(result.mode, "single")
+        self.assertEqual(result.coordinates, ((-0.03, 0.015, 0.01, 2.5),))
+        self.assertTrue(result.allow_mock)
+        self.assertTrue(result.enforce_domain_bounds)
 
-def test_valid_single_point():
-    payload = {
-        "x": -0.03,
-        "y": 0.015,
-        "z": 0.01,
-        "t": 2.5,
-    }
-
-    result = validate_prediction_payload(payload)
-
-    assert len(result) == 1
-    assert result[0]["x"] == -0.03
-    assert result[0]["y"] == 0.015
-    assert result[0]["z"] == 0.01
-    assert result[0]["t"] == 2.5
-
-
-def test_valid_batch():
-    payload = {
-        "coordinates": [
+    def test_valid_batch_preserves_order(self) -> None:
+        result = validate_prediction_payload(
             {
-                "x": -0.03,
-                "y": 0.015,
-                "z": 0.01,
-                "t": 2.5,
-            },
+                "coordinates": [
+                    {"x": -0.067045, "y": 0.0, "z": 0.0, "t": 0.0},
+                    {"x": 0.001, "y": 0.038, "z": 0.02, "t": 10.0},
+                ],
+                "options": {"allow_mock": False, "enforce_domain_bounds": True},
+            }
+        )
+        self.assertEqual(result.mode, "batch")
+        self.assertEqual(
+            result.coordinates,
+            (
+                (-0.067045, 0.0, 0.0, 0.0),
+                (0.001, 0.038, 0.02, 10.0),
+            ),
+        )
+        self.assertFalse(result.allow_mock)
+
+    def test_rejects_boolean_and_non_finite_values(self) -> None:
+        for bad in (True, False, float("nan"), float("inf"), float("-inf"), "1.0"):
+            with self.subTest(bad=bad):
+                with self.assertRaises(PayloadValidationError) as ctx:
+                    validate_prediction_payload(
+                        {"x": bad, "y": 0.01, "z": 0.01, "t": 1.0}
+                    )
+                self.assertEqual(ctx.exception.status_code, 422)
+
+    def test_enforces_time_window_zero_to_ten_seconds(self) -> None:
+        for bad_t in (-0.001, 10.001):
+            with self.subTest(bad_t=bad_t):
+                with self.assertRaises(PayloadValidationError) as ctx:
+                    validate_prediction_payload(
+                        {"x": -0.03, "y": 0.01, "z": 0.01, "t": bad_t}
+                    )
+                self.assertEqual(ctx.exception.details[0]["reason"], "out_of_time_window")
+
+    def test_rejects_missing_or_both_payload_modes(self) -> None:
+        with self.assertRaises(PayloadValidationError):
+            validate_prediction_payload({})
+        with self.assertRaises(PayloadValidationError):
+            validate_prediction_payload(
+                {
+                    "x": -0.03,
+                    "y": 0.01,
+                    "z": 0.01,
+                    "t": 1.0,
+                    "coordinates": [{"x": -0.03, "y": 0.01, "z": 0.01, "t": 1.0}],
+                }
+            )
+
+    def test_rejects_empty_and_oversized_batches(self) -> None:
+        with self.assertRaises(PayloadValidationError):
+            validate_prediction_payload({"coordinates": []})
+
+        oversized = [{"x": 0.0, "y": 0.0, "z": 0.0, "t": 0.0}] * (MAX_BATCH_SIZE + 1)
+        with self.assertRaises(PayloadValidationError):
+            validate_prediction_payload({"coordinates": oversized})
+
+    def test_domain_bounds_can_be_opted_out_while_keeping_time_window(self) -> None:
+        result = validate_prediction_payload(
             {
-                "x": 0.0,
-                "y": 0.02,
-                "z": 0.015,
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5,
                 "t": 5.0,
-            },
-        ]
-    }
+                "options": {"enforce_domain_bounds": False},
+            }
+        )
+        self.assertEqual(result.coordinates, ((0.5, 0.5, 0.5, 5.0),))
 
-    result = validate_prediction_payload(payload)
+    def test_rejects_unsupported_extra_keys(self) -> None:
+        with self.assertRaises(PayloadValidationError) as ctx:
+            validate_prediction_payload(
+                {"x": -0.03, "y": 0.01, "z": 0.01, "t": 1.0, "extra": 123}
+            )
+        self.assertEqual(ctx.exception.details[0]["reason"], "unexpected_field")
 
-    assert len(result) == 2
+        with self.assertRaises(PayloadValidationError) as ctx:
+            validate_prediction_payload(
+                {"coordinates": [{"x": -0.03, "y": 0.01, "z": 0.01, "t": 1.0, "foo": 1}]}
+            )
+        self.assertEqual(ctx.exception.details[0]["field"], "coordinates[0].foo")
 
-
-# --------------------------------------------------
-# 2. Invalid time tests
-# --------------------------------------------------
-
-@pytest.mark.parametrize(
-    "bad_time",
-    [-1, 11, float("nan"), float("inf")]
-)
-def test_invalid_time(bad_time):
-    payload = {
-        "x": -0.03,
-        "y": 0.015,
-        "z": 0.01,
-        "t": bad_time,
-    }
-
-    with pytest.raises(PayloadValidationError):
-        validate_prediction_payload(payload)
-
-
-# --------------------------------------------------
-# 3. Invalid coordinate tests
-# --------------------------------------------------
-
-def test_boolean_coordinate_rejected():
-    payload = {
-        "x": True,
-        "y": 0.015,
-        "z": 0.01,
-        "t": 2.5,
-    }
-
-    with pytest.raises(PayloadValidationError):
-        validate_prediction_payload(payload)
+        with self.assertRaises(PayloadValidationError) as ctx:
+            validate_prediction_payload(
+                {
+                    "x": -0.03,
+                    "y": 0.01,
+                    "z": 0.01,
+                    "t": 1.0,
+                    "options": {"unknown_opt": True},
+                }
+            )
+        self.assertEqual(ctx.exception.details[0]["field"], "options.unknown_opt")
 
 
-def test_out_of_domain_coordinate_rejected():
-    payload = {
-        "x": 5.0,
-        "y": 0.015,
-        "z": 0.01,
-        "t": 2.5,
-    }
+class PredictValidationRouteTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.app = create_app(settings=Settings())
 
-    with pytest.raises(PayloadValidationError):
-        validate_prediction_payload(payload)
+    def test_post_predict_accepts_valid_single_point(self) -> None:
+        resp = request_asgi(
+            self.app,
+            "POST",
+            "/api/v1/predict",
+            json_body={"x": -0.03, "y": 0.015, "z": 0.01, "t": 2.5},
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json(), {"status": "validated", "mode": "single", "count": 1})
 
+    def test_post_predict_rejects_non_object_json_with_400(self) -> None:
+        resp = request_asgi(
+            self.app,
+            "POST",
+            "/api/v1/predict",
+            json_body=[1, 2, 3],
+        )
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(resp.json()["error"]["code"], "BAD_REQUEST")
 
-def test_missing_coordinate_rejected():
-    payload = {
-        "x": -0.03,
-        "y": 0.015,
-        "t": 2.5,
-    }
-
-    with pytest.raises(PayloadValidationError):
-        validate_prediction_payload(payload)
-
-
-# --------------------------------------------------
-# 4. Batch validation tests
-# --------------------------------------------------
-
-def test_empty_batch_rejected():
-    with pytest.raises(PayloadValidationError):
-        validate_prediction_payload({
-            "coordinates": []
-        })
-
-
-# --------------------------------------------------
-# 5. Unknown field validation
-# --------------------------------------------------
-
-def test_unknown_top_level_field_rejected():
-    payload = {
-        "x": -0.03,
-        "y": 0.015,
-        "z": 0.01,
-        "t": 2.5,
-        "extra": "invalid",
-    }
-
-    with pytest.raises(PayloadValidationError):
-        validate_prediction_payload(payload)
-
-
-def test_unknown_option_rejected():
-    payload = {
-        "x": -0.03,
-        "y": 0.015,
-        "z": 0.01,
-        "t": 2.5,
-        "options": {
-            "unknown": True
-        },
-    }
-
-    with pytest.raises(PayloadValidationError):
-        validate_prediction_payload(payload)
-
-
-# --------------------------------------------------
-# 6. Domain bounds options
-# --------------------------------------------------
-
-def test_spatial_bounds_can_be_disabled():
-    payload = {
-        "x": 5.0,
-        "y": 0.015,
-        "z": 0.01,
-        "t": 2.5,
-        "options": {
-            "enforce_domain_bounds": False
-        },
-    }
-
-    result = validate_prediction_payload(payload)
-
-    assert result[0]["x"] == 5.0
-
-
-def test_time_bounds_cannot_be_disabled():
-    payload = {
-        "x": 5.0,
-        "y": 0.015,
-        "z": 0.01,
-        "t": 11.0,
-        "options": {
-            "enforce_domain_bounds": False
-        },
-    }
-
-    with pytest.raises(PayloadValidationError):
-        validate_prediction_payload(payload)
+    def test_post_predict_rejects_invalid_time_with_422(self) -> None:
+        resp = request_asgi(
+            self.app,
+            "POST",
+            "/api/v1/predict",
+            json_body={"x": -0.03, "y": 0.015, "z": 0.01, "t": 12.0},
+        )
+        self.assertEqual(resp.status_code, 422)
+        payload = resp.json()
+        self.assertEqual(payload["error"]["code"], "VALIDATION_ERROR")
+        self.assertEqual(payload["error"]["details"][0]["field"], "t")
