@@ -1,0 +1,12 @@
+AEROTWIN QUICK START (Windows)
+1. Open PowerShell in this folder.
+2. py -3.11 -m venv aerotwin_env
+3. .\aerotwin_env\Scripts\Activate.ps1
+4. pip install -r requirements.txt
+5. python generate_data.py
+6. python train.py --epochs 300 --n-data 2000 --n-collocation 500
+7. streamlit run app.py
+
+The 300-epoch command is a quick smoke test, not a final performance run.
+The dataset is synthetic manufactured-flow data, not real airfoil CFD data.
+Read README.md before using results in a report.

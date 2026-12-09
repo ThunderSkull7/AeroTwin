@@ -1,15 +1,15 @@
 # AeroTwin
 
-AeroTwin is a team Physics-Informed Neural Network (PINN) project covering the 3D transient heat-conduction equation and Navierâ€“Stokes with heat-transfer equations over the agreed 0â€“10 second simulation window.
+AeroTwin is a team Physics-Informed Neural Network (PINN) project covering the 3D transient heat-conduction equation and NavierGÇôStokes with heat-transfer equations over the agreed 0GÇô10 second simulation window.
 
 > **Scope note:** Thermal-stress modeling is not included unless separately approved.
 
 ## Repository Structure
 
-- `backend/` â€” Backend API, run logging, and frontend integration (Owner: Sai Ram)
-- `pinn/` â€” PINN architecture, training, physics losses, and model evaluation (Owner: Shafi)
-- `frontend/` â€” React dashboard, Three.js viewer, Plotly charts, and visualizations (Owner: Shahab)
-- `data/` â€” Mathematics, data, mesh preparation, scripts, and schemas (Owner: Samarth)
-- `docs/` â€” Architecture, API, mathematics, data governance, reviews, and team ownership
+- `backend/` GÇö Backend API, run logging, and frontend integration (Owner: Sai Ram)
+- `pinn/` GÇö PINN architecture, training, physics losses, and model evaluation (Owner: Shafi)
+- `frontend/` GÇö React dashboard, Three.js viewer, Plotly charts, and visualizations (Owner: Shahab)
+- `data/` GÇö Mathematics, data, mesh preparation, scripts, and schemas (Owner: Samarth)
+- `docs/` GÇö Architecture, API, mathematics, data governance, reviews, and team ownership
 
 See [docs/team-ownership.md](docs/team-ownership.md) and [CONTRIBUTING.md](CONTRIBUTING.md) for branch ownership, workflow, and contribution guidelines.

@@ -1,18 +1,31 @@
-# Environment & Secrets
+# Python environments
+aerotwin_env/
+aerotwin_linux_env/
+.venv/
+venv/
+env/
+**/aerotwin_env/
+**/aerotwin_linux_env/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# IDE
+.vscode/
+.idea/
+*.code-workspace
+
+# Secrets
 .env
 .env.*
 !.env.example
 
-# Python
-__pycache__/
-*.py[cod]
-*$py.class
-*.egg-info/
-.venv/
-venv/
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
+# Temporary files
+*.log
+.ipynb_checkpoints/
+.DS_Store
+Thumbs.db
 
 # Node / Frontend
 node_modules/
@@ -20,28 +33,29 @@ dist/
 build/
 .vite/
 
-# Data, Meshes & Model Artifacts (keep unapproved/large assets out of Git)
+# Data and model artifacts
 data/raw/*
 !data/raw/.gitkeep
 data/processed/*
 !data/processed/.gitkeep
-data/meshes/*
-!data/meshes/.gitkeep
-*.pt
-*.pth
-*.onnx
-*.h5
-*.hdf5
-*.vtk
-*.vtu
-*.msh
-*.csv
-*.parquet
+dataset/raw/*
+dataset/processed/*.csv
 
-# OS & Editors
-.DS_Store
-Thumbs.db
-.vscode/
-.idea/
-*.swp
-*.swo
+# Python environments and caches
+aerotwin_env/
+aerotwin_linux_env/
+__pycache__/
+*.py[cod]
+# Ignore all trained model files
+/models/*.pth
+
+# Ignore generated experiment outputs
+/outputs/**/*.csv
+/outputs/**/*.json
+/outputs/**/*.png
+
+# Keep folder placeholders
+!/outputs/**/.gitkeep
+# Generated datasets
+/dataset/raw/*.csv
+/dataset/processed/*.csv

@@ -1,0 +1,41 @@
+[
+    {
+        "reynolds_number": 100.0,
+        "pressure_lift_coefficient": 0.0012980865329660061,
+        "pressure_drag_coefficient": 0.008378111397487455,
+        "viscous_lift_coefficient": 3.7076724038762107e-06,
+        "viscous_drag_coefficient": 0.06486667862257818,
+        "total_lift_coefficient": 0.0013017942053698823,
+        "total_drag_coefficient": 0.07324479002006563,
+        "model": "Weighted Model",
+        "checkpoint": "models\\airfoil_pinn_weighted.pth",
+        "best_epoch": 970,
+        "best_validation_loss": 0.025231193751096725
+    },
+    {
+        "reynolds_number": 100.0,
+        "pressure_lift_coefficient": -0.0018666969136710847,
+        "pressure_drag_coefficient": -0.01743526881614995,
+        "viscous_lift_coefficient": -0.00012077049967451093,
+        "viscous_drag_coefficient": 0.03625328668380418,
+        "total_lift_coefficient": -0.0019874674133455957,
+        "total_drag_coefficient": 0.018818017867654233,
+        "model": "Model 3",
+        "checkpoint": "models\\airfoil_pinn_model3.pth",
+        "best_epoch": 1320,
+        "best_validation_loss": 0.035582639276981354
+    },
+    {
+        "reynolds_number": 100.0,
+        "pressure_lift_coefficient": 0.001201966671902827,
+        "pressure_drag_coefficient": -0.019452464398228383,
+        "viscous_lift_coefficient": -3.470717759732455e-05,
+        "viscous_drag_coefficient": 0.03416270351978061,
+        "total_lift_coefficient": 0.0011672594943055025,
+        "total_drag_coefficient": 0.014710239121552227,
+        "model": "Model 4",
+        "checkpoint": "models\\airfoil_pinn_model4.pth",
+        "best_epoch": 1860,
+        "best_validation_loss": 0.034155137836933136
+    }
+]

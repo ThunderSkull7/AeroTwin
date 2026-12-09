@@ -1,0 +1,33 @@
+import StatusBadge from './StatusBadge'
+import './components.css'
+
+export default function SectionPanel({
+  id,
+  title,
+  subtitle,
+  status = 'Unavailable',
+  statusTone = 'neutral',
+  className = '',
+  children,
+}) {
+  const headingId = id ? `${id}-heading` : undefined
+
+  return (
+    <section
+      id={id}
+      className={`panel ${className}`.trim()}
+      aria-labelledby={headingId}
+    >
+      <div className="panel-header">
+        <div>
+          <h2 id={headingId} className="panel-title">
+            {title}
+          </h2>
+          {subtitle && <p className="panel-subtitle">{subtitle}</p>}
+        </div>
+        <StatusBadge label={status} tone={statusTone} />
+      </div>
+      <div className="panel-body">{children}</div>
+    </section>
+  )
+}
