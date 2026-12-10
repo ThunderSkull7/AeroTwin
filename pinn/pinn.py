@@ -145,7 +145,8 @@ mae = torch.mean(torch.abs(T_actual - T_predicted))
 
 rmse = torch.sqrt(mse)
 
-print("\nModel Performance")
+
+print("\nModel Performance evaluated under lr changes and hidden units changes")
 print("------------------------------------")
 print("MSE:", mse.item())
 print("MAE:", mae.item())
