@@ -46,16 +46,16 @@ class AeroTwinModel(nn.Module):
     def __init__(self):
         super().__init__()
 
-        self.network = nn.Sequential(nn.Linear(4, 34),
+        self.network = nn.Sequential(nn.Linear(4, 64),
                                      nn.Tanh(),
                                      
-                                     nn.Linear(34, 34),
+                                     nn.Linear(64, 64),
                                      nn.Tanh(),
                                      
-                                     nn.Linear(34, 34),
+                                     nn.Linear(64, 64),
                                      nn.Tanh(),
                                      
-                                     nn.Linear(34, 1))
+                                     nn.Linear(64, 1))
     def forward(self, x):
         return self.network(x)
 
@@ -111,3 +111,123 @@ with torch.no_grad():
 
     predicted_temperature = model(test_input)
 print("Predicted Temperature:", predicted_temperature.item())
+
+# 11. Model Evaluation 
+
+model.eval()
+
+N_test =2000
+
+x_test = torch.rand(N_test, 1)
+y_test = torch.rand(N_test, 1)
+z_test = torch.rand(N_test, 1)
+t_test = torch.rand(N_test, 1)
+
+X_test = torch.cat(
+    (x_test, y_test, z_test, t_test), dim=1
+).to(device)
+
+T_actual = (
+    torch.exp(-3 * np.pi**2 * alpha * t_test)
+    * torch.sin(np.pi * x_test)
+    * torch.sin(np.pi * y_test)
+    * torch.sin(np.pi * z_test)
+).to(device)
+
+with torch.no_grad():
+    T_predicted = model(X_test)
+
+# Calculate errors
+
+mse = torch.mean((T_actual - T_predicted)**2)
+
+mae = torch.mean(torch.abs(T_actual - T_predicted))
+
+rmse = torch.sqrt(mse)
+
+print("------------------------------------")
+print("MSE:", mse.item())
+print("MAE:", mae.item())
+print("RMSE:", rmse.item())
+print("------------------------------------")
+print("------------------------------------")
+
+
+
+print("\nModel Performance evaluated under lr changes and hidden units changes")
+print("------------------------------------")
+print("MSE:", mse.item())
+print("MAE:", mae.item())
+print("RMSE:", rmse.item())
+
+
+# ==========================================
+# 12. TEMPERATURE VISUALIZATION
+# ==========================================
+
+import matplotlib.pyplot as plt
+
+model.eval()
+
+grid_size = 50
+
+x = np.linspace(0, 1, grid_size)
+y = np.linspace(0, 1, grid_size)
+
+X_grid, Y_grid = np.meshgrid(x, y)
+
+Z_grid = np.full_like(X_grid, 0.5)
+T_grid = np.full_like(X_grid, 0.5)
+
+inputs = np.stack(
+    [
+        X_grid.flatten(),
+        Y_grid.flatten(),
+        Z_grid.flatten(),
+        T_grid.flatten()
+    ],
+    axis=1
+)
+
+inputs_tensor = torch.tensor(
+    inputs,
+    dtype=torch.float32
+).to(device)
+
+with torch.no_grad():
+    predictions = model(inputs_tensor)
+
+predictions = predictions.cpu().numpy()
+
+predicted_temperature = predictions.reshape(
+    grid_size, grid_size
+)
+
+# Analytical solution
+
+actual_temperature = (
+    np.exp(-3 * np.pi**2 * alpha * 0.5)
+    * np.sin(np.pi * X_grid)
+    * np.sin(np.pi * Y_grid)
+    * np.sin(np.pi * 0.5)
+)
+
+# Plot predicted temperature
+
+plt.figure(figsize=(8, 6))
+
+plt.contourf(
+    X_grid,
+    Y_grid,
+    predicted_temperature,
+    levels=30
+)
+
+plt.colorbar(label="Temperature")
+
+plt.title("Predicted 3D Heat Distribution (z=0.5)")
+
+plt.xlabel("X")
+plt.ylabel("Y")
+
+plt.show()
