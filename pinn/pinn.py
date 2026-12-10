@@ -46,16 +46,16 @@ class AeroTwinModel(nn.Module):
     def __init__(self):
         super().__init__()
 
-        self.network = nn.Sequential(nn.Linear(4, 34),
+        self.network = nn.Sequential(nn.Linear(4, 64),
                                      nn.Tanh(),
                                      
-                                     nn.Linear(34, 34),
+                                     nn.Linear(64, 64),
                                      nn.Tanh(),
                                      
-                                     nn.Linear(34, 34),
+                                     nn.Linear(64, 64),
                                      nn.Tanh(),
                                      
-                                     nn.Linear(34, 1))
+                                     nn.Linear(64, 1))
     def forward(self, x):
         return self.network(x)
 
@@ -111,3 +111,42 @@ with torch.no_grad():
 
     predicted_temperature = model(test_input)
 print("Predicted Temperature:", predicted_temperature.item())
+
+# 11. Model Evaluation
+
+model.eval()
+
+N_test =2000
+
+x_test = torch.rand(N_test, 1)
+y_test = torch.rand(N_test, 1)
+z_test = torch.rand(N_test, 1)
+t_test = torch.rand(N_test, 1)
+
+X_test = torch.cat(
+    (x_test, y_test, z_test, t_test), dim=1
+).to(device)
+
+T_actual = (
+    torch.exp(-3 * np.pi**2 * alpha * t_test)
+    * torch.sin(np.pi * x_test)
+    * torch.sin(np.pi * y_test)
+    * torch.sin(np.pi * z_test)
+).to(device)
+
+with torch.no_grad():
+    T_predicted = model(X_test)
+
+# Calculate errors
+
+mse = torch.mean((T_actual - T_predicted)**2)
+
+mae = torch.mean(torch.abs(T_actual - T_predicted))
+
+rmse = torch.sqrt(mse)
+
+print("\nModel Performance")
+print("-----------------------")
+print("MSE:", mse.item())
+print("MAE:", mae.item())
+print("RMSE:", rmse.item())
