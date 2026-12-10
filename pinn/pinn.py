@@ -159,3 +159,75 @@ print("------------------------------------")
 print("MSE:", mse.item())
 print("MAE:", mae.item())
 print("RMSE:", rmse.item())
+
+
+# ==========================================
+# 12. TEMPERATURE VISUALIZATION
+# ==========================================
+
+import matplotlib.pyplot as plt
+
+model.eval()
+
+grid_size = 50
+
+x = np.linspace(0, 1, grid_size)
+y = np.linspace(0, 1, grid_size)
+
+X_grid, Y_grid = np.meshgrid(x, y)
+
+Z_grid = np.full_like(X_grid, 0.5)
+T_grid = np.full_like(X_grid, 0.5)
+
+inputs = np.stack(
+    [
+        X_grid.flatten(),
+        Y_grid.flatten(),
+        Z_grid.flatten(),
+        T_grid.flatten()
+    ],
+    axis=1
+)
+
+inputs_tensor = torch.tensor(
+    inputs,
+    dtype=torch.float32
+).to(device)
+
+with torch.no_grad():
+    predictions = model(inputs_tensor)
+
+predictions = predictions.cpu().numpy()
+
+predicted_temperature = predictions.reshape(
+    grid_size, grid_size
+)
+
+# Analytical solution
+
+actual_temperature = (
+    np.exp(-3 * np.pi**2 * alpha * 0.5)
+    * np.sin(np.pi * X_grid)
+    * np.sin(np.pi * Y_grid)
+    * np.sin(np.pi * 0.5)
+)
+
+# Plot predicted temperature
+
+plt.figure(figsize=(8, 6))
+
+plt.contourf(
+    X_grid,
+    Y_grid,
+    predicted_temperature,
+    levels=30
+)
+
+plt.colorbar(label="Temperature")
+
+plt.title("Predicted 3D Heat Distribution (z=0.5)")
+
+plt.xlabel("X")
+plt.ylabel("Y")
+
+plt.show()
