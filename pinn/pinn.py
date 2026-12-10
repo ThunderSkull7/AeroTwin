@@ -112,7 +112,7 @@ with torch.no_grad():
     predicted_temperature = model(test_input)
 print("Predicted Temperature:", predicted_temperature.item())
 
-# 11. Model Evaluation
+# 11. Model Evaluation 
 
 model.eval()
 
@@ -146,7 +146,7 @@ mae = torch.mean(torch.abs(T_actual - T_predicted))
 rmse = torch.sqrt(mse)
 
 print("\nModel Performance")
-print("-----------------------")
+print("------------------------------------")
 print("MSE:", mse.item())
 print("MAE:", mae.item())
 print("RMSE:", rmse.item())
