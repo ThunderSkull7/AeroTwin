@@ -150,6 +150,8 @@ print("MSE:", mse.item())
 print("MAE:", mae.item())
 print("RMSE:", rmse.item())
 print("------------------------------------")
+print("------------------------------------")
+
 
 
 print("\nModel Performance evaluated under lr changes and hidden units changes")
