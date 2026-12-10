@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import EmptyState from '../components/EmptyState'
-import MetricItem from '../components/MetricItem'
 import SectionPanel from '../components/SectionPanel'
 import StatusBadge from '../components/StatusBadge'
+import ModelInfoPanel from '../features/model-info/ModelInfoPanel'
 import ThreeViewport from '../features/viewer/ThreeViewport'
 import './App.css'
 
@@ -55,29 +55,17 @@ export default function App() {
         </SectionPanel>
 
         <aside className="side-column">
-          <SectionPanel
-            id="model-info"
-            title="Model & Prediction Info"
-            subtitle="PINN run metadata & solver status"
-            status="Not connected"
-          >
-            <dl className="metric-list">
-              <MetricItem label="Simulation Window" value="0–10 s" />
-              <MetricItem label="Run Status" value="Not connected" />
-              <MetricItem label="Model Checkpoint" value="Not connected" />
-              <MetricItem label="Prediction Output" value="Not connected" />
-            </dl>
-          </SectionPanel>
+          <ModelInfoPanel />
 
           <SectionPanel
             id="legend"
             title="Temperature & Legend"
-            subtitle="Field color scale"
+            subtitle="Reserved for temperature range & color scale"
             status="Unavailable"
           >
             <EmptyState
               title="Color Scale Unavailable"
-              description="Temperature range and legend are not connected."
+              description="Temperature range and color legend are not connected yet."
             />
           </SectionPanel>
         </aside>

@@ -203,10 +203,15 @@ export default function ThreeViewport({ meshUrl = bladeMeshUrl, onStatusChange }
         className="three-viewport-reset"
         onClick={handleResetCamera}
         disabled={loadState.status !== 'ready'}
+        aria-label="Reset camera view"
       >
         Reset view
       </button>
-      <div className={`three-viewport-overlay three-viewport-overlay--${loadState.status}`}>
+      <div
+        className={`three-viewport-overlay three-viewport-overlay--${loadState.status}`}
+        role="status"
+        aria-live="polite"
+      >
         {loadState.message}
       </div>
     </div>
