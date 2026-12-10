@@ -1,8 +1,8 @@
-"""Tests for Day 5 coordinate and prediction payload validation."""
+
+"""Tests for coordinate validation and prediction API behavior."""
 
 from __future__ import annotations
 
-import json
 import unittest
 
 from backend.app.api.validation import (
@@ -61,11 +61,14 @@ class ValidationUnitTests(unittest.TestCase):
                     validate_prediction_payload(
                         {"x": -0.03, "y": 0.01, "z": 0.01, "t": bad_t}
                     )
-                self.assertEqual(ctx.exception.details[0]["reason"], "out_of_time_window")
+                self.assertEqual(
+                    ctx.exception.details[0]["reason"], "out_of_time_window"
+                )
 
     def test_rejects_missing_or_both_payload_modes(self) -> None:
         with self.assertRaises(PayloadValidationError):
             validate_prediction_payload({})
+
         with self.assertRaises(PayloadValidationError):
             validate_prediction_payload(
                 {
@@ -73,7 +76,9 @@ class ValidationUnitTests(unittest.TestCase):
                     "y": 0.01,
                     "z": 0.01,
                     "t": 1.0,
-                    "coordinates": [{"x": -0.03, "y": 0.01, "z": 0.01, "t": 1.0}],
+                    "coordinates": [
+                        {"x": -0.03, "y": 0.01, "z": 0.01, "t": 1.0}
+                    ],
                 }
             )
 
@@ -81,7 +86,10 @@ class ValidationUnitTests(unittest.TestCase):
         with self.assertRaises(PayloadValidationError):
             validate_prediction_payload({"coordinates": []})
 
-        oversized = [{"x": 0.0, "y": 0.0, "z": 0.0, "t": 0.0}] * (MAX_BATCH_SIZE + 1)
+        oversized = [
+            {"x": 0.0, "y": 0.0, "z": 0.0, "t": 0.0}
+        ] * (MAX_BATCH_SIZE + 1)
+
         with self.assertRaises(PayloadValidationError):
             validate_prediction_payload({"coordinates": oversized})
 
@@ -106,7 +114,17 @@ class ValidationUnitTests(unittest.TestCase):
 
         with self.assertRaises(PayloadValidationError) as ctx:
             validate_prediction_payload(
-                {"coordinates": [{"x": -0.03, "y": 0.01, "z": 0.01, "t": 1.0, "foo": 1}]}
+                {
+                    "coordinates": [
+                        {
+                            "x": -0.03,
+                            "y": 0.01,
+                            "z": 0.01,
+                            "t": 1.0,
+                            "foo": 1,
+                        }
+                    ]
+                }
             )
         self.assertEqual(ctx.exception.details[0]["field"], "coordinates[0].foo")
 
@@ -127,15 +145,60 @@ class PredictValidationRouteTests(unittest.TestCase):
     def setUp(self) -> None:
         self.app = create_app(settings=Settings())
 
-    def test_post_predict_accepts_valid_single_point(self) -> None:
+    def test_post_predict_returns_single_temperature_prediction(self) -> None:
         resp = request_asgi(
             self.app,
             "POST",
             "/api/v1/predict",
             json_body={"x": -0.03, "y": 0.015, "z": 0.01, "t": 2.5},
         )
+
         self.assertEqual(resp.status_code, 200)
-        self.assertEqual(resp.json(), {"status": "validated", "mode": "single", "count": 1})
+
+        payload = resp.json()
+        self.assertEqual(payload["status"], "success")
+        self.assertEqual(payload["mode"], "single")
+        self.assertEqual(payload["count"], 1)
+        self.assertTrue(payload["is_mock"])
+
+        prediction = payload["predictions"][0]
+        self.assertEqual(prediction["x"], -0.03)
+        self.assertEqual(prediction["y"], 0.015)
+        self.assertEqual(prediction["z"], 0.01)
+        self.assertEqual(prediction["t"], 2.5)
+        self.assertIsInstance(prediction["temperature_k"], (int, float))
+        self.assertGreaterEqual(prediction["temperature_k"], 200.0)
+        self.assertLessEqual(prediction["temperature_k"], 2000.0)
+
+        self.assertEqual(payload["model"]["mode"], "mock")
+        self.assertEqual(payload["model"]["device"], "cpu")
+
+    def test_post_predict_returns_batch_temperature_predictions(self) -> None:
+        resp = request_asgi(
+            self.app,
+            "POST",
+            "/api/v1/predict",
+            json_body={
+                "coordinates": [
+                    {"x": -0.03, "y": 0.015, "z": 0.01, "t": 2.5},
+                    {"x": -0.02, "y": 0.02, "z": 0.01, "t": 5.0},
+                ]
+            },
+        )
+
+        self.assertEqual(resp.status_code, 200)
+
+        payload = resp.json()
+        self.assertEqual(payload["status"], "success")
+        self.assertEqual(payload["mode"], "batch")
+        self.assertEqual(payload["count"], 2)
+        self.assertEqual(len(payload["predictions"]), 2)
+        self.assertTrue(payload["is_mock"])
+
+        for prediction in payload["predictions"]:
+            self.assertIn("temperature_k", prediction)
+            self.assertGreaterEqual(prediction["temperature_k"], 200.0)
+            self.assertLessEqual(prediction["temperature_k"], 2000.0)
 
     def test_post_predict_rejects_non_object_json_with_400(self) -> None:
         resp = request_asgi(
@@ -144,6 +207,7 @@ class PredictValidationRouteTests(unittest.TestCase):
             "/api/v1/predict",
             json_body=[1, 2, 3],
         )
+
         self.assertEqual(resp.status_code, 400)
         self.assertEqual(resp.json()["error"]["code"], "BAD_REQUEST")
 
@@ -154,7 +218,44 @@ class PredictValidationRouteTests(unittest.TestCase):
             "/api/v1/predict",
             json_body={"x": -0.03, "y": 0.015, "z": 0.01, "t": 12.0},
         )
+
         self.assertEqual(resp.status_code, 422)
         payload = resp.json()
         self.assertEqual(payload["error"]["code"], "VALIDATION_ERROR")
         self.assertEqual(payload["error"]["details"][0]["field"], "t")
+
+    def test_post_predict_rejects_invalid_domain_coordinate_with_422(self) -> None:
+        resp = request_asgi(
+            self.app,
+            "POST",
+            "/api/v1/predict",
+            json_body={"x": 5.0, "y": 0.015, "z": 0.01, "t": 2.5},
+        )
+
+        self.assertEqual(resp.status_code, 422)
+        payload = resp.json()
+        self.assertEqual(payload["error"]["code"], "VALIDATION_ERROR")
+        self.assertEqual(
+            payload["error"]["details"][0]["reason"], "out_of_domain_bounds"
+        )
+
+    def test_post_predict_rejects_mock_when_mock_is_disabled(self) -> None:
+        resp = request_asgi(
+            self.app,
+            "POST",
+            "/api/v1/predict",
+            json_body={
+                "x": -0.03,
+                "y": 0.015,
+                "z": 0.01,
+                "t": 2.5,
+                "options": {"allow_mock": False},
+            },
+        )
+
+        self.assertEqual(resp.status_code, 503)
+        self.assertEqual(resp.json()["error"]["code"], "MODEL_UNAVAILABLE")
+
+
+if __name__ == "__main__":
+    unittest.main()
