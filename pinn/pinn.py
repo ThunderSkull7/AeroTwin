@@ -231,3 +231,62 @@ plt.xlabel("X")
 plt.ylabel("Y")
 
 plt.show()
+
+# ==========================================
+# 13. COMPARISON
+# ==========================================
+
+plt.figure(figsize=(15, 5))
+
+plt.subplot(1, 3, 1)
+
+plt.contourf(
+    X_grid, Y_grid,
+    actual_temperature,
+    levels=30
+)
+
+plt.title("Actual Temperature")
+plt.colorbar()
+
+plt.subplot(1, 3, 2)
+
+plt.contourf(
+    X_grid, Y_grid,
+    predicted_temperature,
+    levels=30
+)
+
+plt.title("Predicted Temperature")
+plt.colorbar()
+
+plt.subplot(1, 3, 3)
+
+error = np.abs(
+    actual_temperature - predicted_temperature
+)
+
+plt.contourf(
+    X_grid, Y_grid,
+    error,
+    levels=30
+)
+
+plt.title("Absolute Error")
+plt.colorbar()
+
+plt.tight_layout()
+
+plt.show()
+
+# ==========================================
+# 14. SAVE MODEL
+# ==========================================
+
+torch.save(
+    model.state_dict(),
+    "aerotwin_heat_model.pth"
+)
+
+print("Model saved successfully!")
+print("----------------------------")
