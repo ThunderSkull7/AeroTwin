@@ -57,8 +57,8 @@ export default function ModelInfoPanel({
           </dl>
         ) : (
           <EmptyState
-            title="Temperature Output: Not connected"
-            description="No temperature prediction is connected yet."
+            title="Temperature: Not connected"
+            description="Prediction data will appear here once backend integration is active."
           />
         )}
       </div>
