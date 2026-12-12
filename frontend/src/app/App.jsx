@@ -49,6 +49,13 @@ export default function App() {
           title="3D Viewer"
           subtitle="Spatial field & geometry viewport"
           status={VIEWER_STATUS_LABELS[viewerStatus] || 'Scene ready'}
+          statusTone={
+            viewerStatus === 'ready'
+              ? 'success'
+              : viewerStatus === 'error'
+                ? 'error'
+                : 'neutral'
+          }
           className="viewer-panel"
         >
           <ThreeViewport onStatusChange={setViewerStatus} />
