@@ -1,4 +1,3 @@
-﻿
 import { useEffect, useState } from 'react'
 import EmptyState from '../components/EmptyState'
 import SectionPanel from '../components/SectionPanel'
