@@ -152,17 +152,11 @@ button {
   cursor: pointer;
 }
 
-button:hover { background: #7dd3fc; }
-button:disabled { opacity: 0.45; cursor: not-allowed; }
-
-.hint { color: #fbbf24; font-size: 13px; }
-.error {
-  margin-top: 18px;
-  padding: 13px;
-  color: #fecaca;
-  background: #451a1a;
-  border: 1px solid #7f1d1d;
-  border-radius: 8px;
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 1.25rem;
 }
 
 .result {

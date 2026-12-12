@@ -115,119 +115,50 @@ export default function App() {
         </div>
       </header>
 
-      <main>
-        <section className="overview">
-          <article className="info-card">
-            <span className="card-label">MODEL STATE</span>
-            <strong>{model?.state || 'Unknown'}</strong>
-            <span className="card-detail">Backend model status</span>
-          </article>
+      <main className="dashboard-grid">
+        <SectionPanel
+          id="viewer"
+          title="3D Viewer"
+          subtitle="Spatial field & geometry viewport"
+          status={VIEWER_STATUS_LABELS[viewerStatus] || 'Scene ready'}
+          statusTone={
+            viewerStatus === 'ready'
+              ? 'success'
+              : viewerStatus === 'error'
+                ? 'error'
+                : 'neutral'
+          }
+          className="viewer-panel"
+        >
+          <ThreeViewport onStatusChange={setViewerStatus} />
+        </SectionPanel>
 
-          <article className="info-card">
-            <span className="card-label">INFERENCE MODE</span>
-            <strong>{model?.mode || 'Unknown'}</strong>
-            <span className="card-detail">Real model or mock fallback</span>
-          </article>
+        <aside className="side-column">
+          <ModelInfoPanel />
 
-          <article className="info-card">
-            <span className="card-label">COMPUTE DEVICE</span>
-            <strong>{model?.device || 'Unknown'}</strong>
-            <span className="card-detail">Model execution device</span>
-          </article>
-        </section>
+          <SectionPanel
+            id="legend"
+            title="Temperature & Legend"
+            subtitle="Reserved for temperature range & color scale"
+            status="Unavailable"
+          >
+            <EmptyState
+              title="Color Scale Unavailable"
+              description="Temperature range and color legend are not connected yet."
+            />
+          </SectionPanel>
+        </aside>
 
-        <section className="panel">
-          <div className="panel-heading">
-            <div>
-              <span className="eyebrow">MODEL INFERENCE</span>
-              <h2>Temperature Prediction</h2>
-              <p>
-                Enter a point in the 3D domain and a time between 0 and 10 seconds.
-              </p>
-            </div>
-            <span className="tag">PINN</span>
-          </div>
-
-          <form onSubmit={runPrediction}>
-            <div className="input-grid">
-              {[
-                ['x', 'X coordinate', '-0.0330225'],
-                ['y', 'Y coordinate', '0.0185015'],
-                ['z', 'Z coordinate', '0.01'],
-                ['t', 'Time (seconds)', '5'],
-              ].map(([name, label, placeholder]) => (
-                <label className="field" key={name}>
-                  <span>{label}</span>
-                  <input
-                    name={name}
-                    type="number"
-                    step="any"
-                    min={name === 't' ? 0 : undefined}
-                    max={name === 't' ? 10 : undefined}
-                    value={input[name]}
-                    onChange={updateInput}
-                    placeholder={placeholder}
-                    required
-                  />
-                </label>
-              ))}
-            </div>
-
-            <button type="submit" disabled={loading || !health}>
-              {loading
-                ? 'Calculating prediction...'
-                : 'Run temperature prediction'}
-            </button>
-
-            {!health && (
-              <p className="hint">
-                Start the backend server to enable predictions.
-              </p>
-            )}
-          </form>
-
-          {error && <div className="error">{error}</div>}
-
-          {prediction && (
-            <div className="result">
-              <div className="result-top">
-                <div>
-                  <span className="eyebrow">PREDICTION RESULT</span>
-                  <h3>Temperature at selected point</h3>
-                </div>
-                <span className="tag success">Real model</span>
-              </div>
-
-              <div className="temperature">
-                {Number(predictedTemperature).toFixed(3)}
-                <span>K</span>
-              </div>
-
-              <div className="result-details">
-                <span>Time: {input.t} seconds</span>
-                <span>Predictions: {prediction.count}</span>
-                <span>Mode: {prediction.model?.mode || prediction.mode}</span>
-              </div>
-            </div>
-          )}
-        </section>
-
-        <section className="panel">
-          <div className="panel-heading">
-            <div>
-              <span className="eyebrow">3D VISUALIZATION</span>
-              <h2>Temperature Distribution Across Turbine Blade</h2>
-              <p>
-                Drag to rotate, scroll to zoom. The color map uses real
-                checkpoint predictions at the selected time.
-              </p>
-            </div>
-            <span className="tag">3D PINN</span>
-          </div>
-
-          <ThreeViewport
-            timeSeconds={Number(input.t)}
-            refreshKey={mappingKey}
+        <SectionPanel
+          id="analytics"
+          title="Analytics"
+          subtitle="Time-series & physics residual plots"
+          status="Unavailable"
+          className="analytics-panel"
+        >
+          <EmptyState
+            title="Charts Unavailable"
+            description="Plotly time-series and residual charts are not connected yet."
           />
         </section>
 
