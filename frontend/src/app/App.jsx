@@ -1,7 +1,9 @@
 ﻿
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import './App.css'
 import ThreeViewport from '../features/viewer/ThreeViewport'
+
+const API_URL = 'http://localhost:8000'
 
 const INITIAL_INPUT = {
   x: '-0.0330225',
@@ -10,31 +12,55 @@ const INITIAL_INPUT = {
   t: '5',
 }
 
-const API_URL = 'http://localhost:8000'
-
 export default function App() {
   const [input, setInput] = useState(INITIAL_INPUT)
   const [health, setHealth] = useState(null)
   const [prediction, setPrediction] = useState(null)
+  const [history, setHistory] = useState([])
+  const [selectedRun, setSelectedRun] = useState(null)
   const [loading, setLoading] = useState(false)
+  const [historyLoading, setHistoryLoading] = useState(false)
   const [error, setError] = useState('')
+  const [saveMessage, setSaveMessage] = useState('')
   const [mappingKey, setMappingKey] = useState(0)
+  const [label, setLabel] = useState('AeroTwin Simulation')
 
-  async function checkBackend() {
+  const checkBackend = useCallback(async () => {
     try {
       const response = await fetch(`${API_URL}/health`)
-      if (!response.ok) throw new Error('Health check failed')
+      if (!response.ok) throw new Error('Backend unavailable')
       setHealth(await response.json())
     } catch {
       setHealth(null)
     }
-  }
+  }, [])
+
+  const loadHistory = useCallback(async () => {
+    setHistoryLoading(true)
+
+    try {
+      const response = await fetch(`${API_URL}/api/v1/runs?limit=50`)
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(data.error?.message || 'Could not load history.')
+      }
+
+      setHistory(Array.isArray(data.runs) ? data.runs : [])
+    } catch (err) {
+      setSaveMessage(err.message || 'Could not load simulation history.')
+    } finally {
+      setHistoryLoading(false)
+    }
+  }, [])
 
   useEffect(() => {
     checkBackend()
+    loadHistory()
+
     const interval = setInterval(checkBackend, 10000)
     return () => clearInterval(interval)
-  }, [])
+  }, [checkBackend, loadHistory])
 
   function updateInput(event) {
     setInput((previous) => ({
@@ -47,7 +73,9 @@ export default function App() {
     event.preventDefault()
     setLoading(true)
     setError('')
+    setSaveMessage('')
     setPrediction(null)
+    setSelectedRun(null)
 
     const coordinates = {
       x: Number(input.x),
@@ -56,15 +84,13 @@ export default function App() {
       t: Number(input.t),
     }
 
-    if (
-      Object.values(coordinates).some(
-        (value) => !Number.isFinite(value),
-      )
-    ) {
+    if (Object.values(coordinates).some((value) => !Number.isFinite(value))) {
       setError('Enter valid numeric values for every coordinate.')
       setLoading(false)
       return
     }
+
+    const startedAt = performance.now()
 
     try {
       const response = await fetch(`${API_URL}/api/v1/predict`, {
@@ -86,8 +112,45 @@ export default function App() {
         throw new Error('Real model inference was expected, but mock mode was returned.')
       }
 
+      if (!Array.isArray(data.predictions) || !data.predictions.length) {
+        throw new Error('The backend returned no predictions.')
+      }
+
       setPrediction(data)
       setMappingKey((previous) => previous + 1)
+
+      const duration = performance.now() - startedAt
+
+      const runPayload = {
+        label: label.trim() || 'AeroTwin Simulation',
+        status: 'completed',
+        coordinates: [coordinates],
+        predictions: data.predictions,
+        model: data.model || health?.model || {
+          name: 'AeroTwinModel',
+          inference_mode: 'real',
+        },
+        duration_ms: duration,
+      }
+
+      try {
+        const saveResponse = await fetch(`${API_URL}/api/v1/runs`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(runPayload),
+        })
+
+        const saveData = await saveResponse.json()
+
+        if (!saveResponse.ok) {
+          throw new Error(saveData.error?.message || 'Could not save simulation.')
+        }
+
+        setSaveMessage(`Simulation saved successfully. Run ID: ${saveData.run?.id ?? 'Saved'}`)
+        await loadHistory()
+      } catch (saveError) {
+        setSaveMessage(`Prediction succeeded, but saving failed: ${saveError.message}`)
+      }
     } catch (err) {
       setError(err.message || 'Could not connect to the AeroTwin backend.')
     } finally {
@@ -96,9 +159,29 @@ export default function App() {
     }
   }
 
+  async function openRun(runId) {
+    setError('')
+    setSaveMessage('Loading simulation...')
+
+    try {
+      const response = await fetch(`${API_URL}/api/v1/runs/${runId}`)
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(data.error?.message || 'Could not retrieve simulation.')
+      }
+
+      setSelectedRun(data.run)
+      setSaveMessage(`Loaded simulation run ${runId}.`)
+    } catch (err) {
+      setError(err.message)
+      setSaveMessage('')
+    }
+  }
+
   const model = health?.model
-  const predictedTemperature =
-    prediction?.predictions?.[0]?.temperature_k ?? null
+  const temperature = prediction?.predictions?.[0]?.temperature_k
+  const selectedTemperature = selectedRun?.predictions?.[0]?.temperature_k
 
   return (
     <div className="dashboard">
@@ -115,81 +198,246 @@ export default function App() {
         </div>
       </header>
 
+      <section className="overview">
+        <div className="info-card">
+          <span className="card-label">BACKEND</span>
+          <strong>{health ? 'Connected' : 'Offline'}</strong>
+          <span className="card-detail">API connection status</span>
+        </div>
+
+        <div className="info-card">
+          <span className="card-label">MODEL</span>
+          <strong>{model?.state || (model?.checkpoint ? 'Ready' : 'Unknown')}</strong>
+          <span className="card-detail">Inference availability</span>
+        </div>
+
+        <div className="info-card">
+          <span className="card-label">SAVED RUNS</span>
+          <strong>{history.length}</strong>
+          <span className="card-detail">Simulation history records</span>
+        </div>
+      </section>
+
       <main className="dashboard-grid">
-        <SectionPanel
-          id="viewer"
-          title="3D Viewer"
-          subtitle="Spatial field & geometry viewport"
-          status={VIEWER_STATUS_LABELS[viewerStatus] || 'Scene ready'}
-          statusTone={
-            viewerStatus === 'ready'
-              ? 'success'
-              : viewerStatus === 'error'
-                ? 'error'
-                : 'neutral'
-          }
-          className="viewer-panel"
-        >
-          <ThreeViewport onStatusChange={setViewerStatus} />
-        </SectionPanel>
+        <section className="panel viewer-panel">
+          <div className="panel-heading">
+            <div>
+              <span className="eyebrow">3D VISUALIZATION</span>
+              <h2>Turbine Blade Temperature Map</h2>
+              <p>Real PINN temperature predictions across mesh vertices</p>
+            </div>
+            <span className="tag">3D Viewer</span>
+          </div>
 
-        <aside className="side-column">
-          <ModelInfoPanel />
-
-          <SectionPanel
-            id="legend"
-            title="Temperature & Legend"
-            subtitle="Reserved for temperature range & color scale"
-            status="Unavailable"
-          >
-            <EmptyState
-              title="Color Scale Unavailable"
-              description="Temperature range and color legend are not connected yet."
-            />
-          </SectionPanel>
-        </aside>
-
-        <SectionPanel
-          id="analytics"
-          title="Analytics"
-          subtitle="Time-series & physics residual plots"
-          status="Unavailable"
-          className="analytics-panel"
-        >
-          <EmptyState
-            title="Charts Unavailable"
-            description="Plotly time-series and residual charts are not connected yet."
+          <ThreeViewport
+            timeSeconds={Number(input.t)}
+            refreshKey={mappingKey}
           />
         </section>
 
-        <section className="panel model-panel">
-          <span className="eyebrow">CHECKPOINT INFORMATION</span>
-          <h2>Active Model</h2>
+        <aside className="side-column">
+          <section className="panel">
+            <div className="panel-heading">
+              <div>
+                <span className="eyebrow">MODEL INFORMATION</span>
+                <h2>Active Checkpoint</h2>
+              </div>
+            </div>
 
-          <div className="model-row">
-            <span>Checkpoint</span>
-            <strong>{model?.checkpoint || 'Not available'}</strong>
+            <div className="model-row">
+              <span>Checkpoint</span>
+              <strong>{model?.checkpoint || 'Not available'}</strong>
+            </div>
+
+            <div className="model-row">
+              <span>Version</span>
+              <strong>{model?.version || 'Unknown'}</strong>
+            </div>
+
+            <div className="model-row">
+              <span>Environment</span>
+              <strong>{health?.environment || 'Unknown'}</strong>
+            </div>
+
+            <div className="model-row">
+              <span>Service</span>
+              <strong>{health?.service || 'Unknown'}</strong>
+            </div>
+          </section>
+
+          <section className="panel">
+            <span className="eyebrow">TEMPERATURE LEGEND</span>
+            <h2>Temperature Range</h2>
+            <div
+              style={{
+                height: '14px',
+                borderRadius: '8px',
+                margin: '18px 0 8px',
+                background: 'linear-gradient(to right, blue, cyan, yellow, red)',
+              }}
+            />
+            <div className="model-row">
+              <span>Minimum</span>
+              <strong>300 K</strong>
+            </div>
+            <div className="model-row">
+              <span>Maximum</span>
+              <strong>1300 K</strong>
+            </div>
+          </section>
+        </aside>
+
+        <section className="panel">
+          <div className="panel-heading">
+            <div>
+              <span className="eyebrow">REAL MODEL INFERENCE</span>
+              <h2>Run Simulation</h2>
+              <p>Enter physical coordinates and time.</p>
+            </div>
+            <span className="tag">PINN Prediction</span>
           </div>
 
-          <div className="model-row">
-            <span>Version</span>
-            <strong>{model?.version || 'Not available'}</strong>
+          <form onSubmit={runPrediction}>
+            <label className="field" style={{ marginBottom: '16px' }}>
+              Simulation label
+              <input
+                value={label}
+                onChange={(event) => setLabel(event.target.value)}
+                maxLength={100}
+              />
+            </label>
+
+            <div className="input-grid">
+              {Object.entries(input).map(([key, value]) => (
+                <label className="field" key={key}>
+                  {key.toUpperCase()} {key === 't' ? '(seconds)' : '(metres)'}
+                  <input
+                    type="number"
+                    step="any"
+                    name={key}
+                    value={value}
+                    onChange={updateInput}
+                    required
+                  />
+                </label>
+              ))}
+            </div>
+
+            <button type="submit" disabled={loading || !health}>
+              {loading ? 'Running simulation...' : 'Run Real PINN Prediction'}
+            </button>
+          </form>
+
+          {error && (
+            <p role="alert" style={{ color: '#f87171' }}>
+              {error}
+            </p>
+          )}
+
+          {saveMessage && (
+            <p role="status" style={{ color: '#4ade80' }}>
+              {saveMessage}
+            </p>
+          )}
+
+          {prediction && (
+            <div className="result">
+              <div className="result-top">
+                <div>
+                  <span className="eyebrow">PREDICTION RESULT</span>
+                  <h3>Temperature Prediction</h3>
+                </div>
+                <span className="tag success">Real Model</span>
+              </div>
+
+              <div className="temperature">
+                {Number(temperature).toFixed(2)}
+                <span>K</span>
+              </div>
+
+              <div className="result-details">
+                <span>X: {input.x}</span>
+                <span>Y: {input.y}</span>
+                <span>Z: {input.z}</span>
+                <span>Time: {input.t}s</span>
+              </div>
+            </div>
+          )}
+        </section>
+
+        <section className="panel">
+          <div className="panel-heading">
+            <div>
+              <span className="eyebrow">SQLITE DATABASE</span>
+              <h2>Simulation History</h2>
+              <p>Previously saved simulation runs.</p>
+            </div>
+
+            <button
+              type="button"
+              onClick={loadHistory}
+              disabled={historyLoading}
+            >
+              {historyLoading ? 'Refreshing...' : 'Refresh'}
+            </button>
           </div>
 
-          <div className="model-row">
-            <span>Environment</span>
-            <strong>{health?.environment || 'Unknown'}</strong>
-          </div>
+          {history.length === 0 ? (
+            <p className="card-detail">No saved simulations yet. Run a prediction to create your first record.</p>
+          ) : (
+            <div>
+              {history.map((run) => (
+                <div
+                  key={run.id}
+                  className="model-row"
+                  style={{ alignItems: 'center', flexWrap: 'wrap' }}
+                >
+                  <div>
+                    <strong>{run.label || `Simulation ${run.id}`}</strong>
+                    <div className="card-detail">
+                      Run #{run.id} · {run.status}
+                      {run.duration_ms != null
+                        ? ` · ${Number(run.duration_ms).toFixed(1)} ms`
+                        : ''}
+                    </div>
+                  </div>
 
-          <div className="model-row">
-            <span>Service</span>
-            <strong>{health?.service || 'Not connected'}</strong>
-          </div>
+                  <button
+                    type="button"
+                    style={{ marginTop: 0 }}
+                    onClick={() => openRun(run.id)}
+                  >
+                    View
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {selectedRun && (
+            <div className="result">
+              <span className="eyebrow">SELECTED SAVED RUN</span>
+              <h3>{selectedRun.label || `Run ${selectedRun.id}`}</h3>
+              <p>Run ID: {selectedRun.id}</p>
+              <p>Status: {selectedRun.status}</p>
+
+              {Number.isFinite(Number(selectedTemperature)) && (
+                <div className="temperature">
+                  {Number(selectedTemperature).toFixed(2)}
+                  <span>K</span>
+                </div>
+              )}
+
+              <p className="card-detail">
+                Saved coordinates and predictions are retrieved from SQLite.
+              </p>
+            </div>
+          )}
         </section>
       </main>
 
       <footer>
-        AeroTwin · Physics-informed temperature prediction · 0–10 seconds
+        AeroTwin · Simulation history · Real PINN inference · 0–10 seconds
       </footer>
     </div>
   )
