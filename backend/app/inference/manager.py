@@ -1,4 +1,5 @@
-"""Lifecycle manager coordinating model loading, fallback, and safe inference."""
+
+"""Lifecycle manager coordinating real benchmark loading, fallback, and inference."""
 
 from __future__ import annotations
 
@@ -10,6 +11,7 @@ from pathlib import Path
 
 from backend.app.inference.base import BaseModelAdapter
 from backend.app.inference.mock_adapter import MockPINNAdapter
+from backend.app.inference.physical_benchmark_adapter import PhysicalBenchmarkAdapter
 from backend.app.inference.types import (
     InferenceExecutionError,
     InferenceResult,
@@ -25,16 +27,15 @@ AdapterLoader = Callable[[Path, str], BaseModelAdapter]
 
 
 def _default_checkpoint_loader(checkpoint_path: Path, device: str) -> BaseModelAdapter:
-    """Placeholder loader until Shafi's 3D heat PINN checkpoint format is integrated (Day 8/12)."""
-    if not checkpoint_path.is_file():
-        raise FileNotFoundError(f"Model checkpoint not found: {checkpoint_path.name}")
-    raise RuntimeError(
-        "Real 3D PINN checkpoint loader is not integrated yet; awaiting Week 2 PINN interface."
+    """Create the adapter for the AeroTwin physical benchmark checkpoint."""
+    return PhysicalBenchmarkAdapter(
+        checkpoint_path=checkpoint_path,
+        device=device,
     )
 
 
 class ModelManager:
-    """Manages model loading states and isolates inference failures from the API."""
+    """Manage model loading, mock fallback, and safe inference."""
 
     def __init__(
         self,
@@ -62,9 +63,10 @@ class ModelManager:
         return self._state
 
     def load_model(self, model_path: str | Path | None = None) -> ModelStatus:
-        """Attempt controlled model loading, capturing failures without crashing."""
+        """Load the configured model, capturing failures without crashing."""
         with self._lock:
             target = Path(model_path) if model_path is not None else self._model_path
+
             if target is None:
                 self._state = ModelState.NOT_LOADED
                 self._adapter = None
@@ -78,11 +80,19 @@ class ModelManager:
 
             try:
                 if not target.is_file():
-                    raise FileNotFoundError(f"Configured model artifact was not found: {target.name}")
+                    raise FileNotFoundError(
+                        f"Configured model artifact was not found: {target.name}"
+                    )
+
                 adapter = self._loader_fn(target, self._device)
                 adapter.load()
-            except Exception as exc:  # noqa: BLE001 - intentionally isolated into FAILED state
-                self._logger.warning("Model load failed for %s: %s", target.name, exc)
+
+            except Exception as exc:
+                self._logger.warning(
+                    "Model load failed for %s: %s",
+                    target.name,
+                    exc,
+                )
                 self._state = ModelState.FAILED
                 self._adapter = None
                 self._error_message = str(exc)
@@ -91,13 +101,20 @@ class ModelManager:
             self._adapter = adapter
             self._state = ModelState.READY
             self._error_message = None
+
             return self.get_status()
 
     def get_status(self) -> ModelStatus:
-        """Return current ModelStatus snapshot reflecting real vs mock vs unavailable mode."""
-        checkpoint_name = self._model_path.name if self._model_path is not None else None
+        """Return the current model and fallback status."""
+        checkpoint_name = (
+            self._model_path.name
+            if self._model_path is not None
+            else None
+        )
+
         if self._state == ModelState.READY and self._adapter is not None:
             adapter_status = self._adapter.status()
+
             return ModelStatus(
                 state=ModelState.READY,
                 mode="mock" if self._adapter.is_mock else "real",
@@ -109,6 +126,7 @@ class ModelManager:
 
         if self._allow_mock_fallback:
             mock_status = self._mock_adapter.status()
+
             return ModelStatus(
                 state=self._state,
                 mode="mock",
@@ -132,28 +150,38 @@ class ModelManager:
         coordinates: Sequence[Sequence[float]],
         allow_mock: bool | None = None,
     ) -> InferenceResult:
-        """Run inference via the ready model or explicit mock fallback."""
-        use_mock_fallback = self._allow_mock_fallback if allow_mock is None else allow_mock
+        """Run real benchmark inference or an explicitly allowed mock fallback."""
+        use_mock_fallback = (
+            self._allow_mock_fallback
+            if allow_mock is None
+            else allow_mock
+        )
 
         if self._state == ModelState.READY and self._adapter is not None:
-            raw_outputs = self._run_adapter(self._adapter, coordinates)
-            status = self.get_status()
+            adapter = self._adapter
+            raw_outputs = self._run_adapter(adapter, coordinates)
+
             return InferenceResult(
                 temperatures_k=raw_outputs,
-                is_mock=self._adapter.is_mock,
-                model_status=status,
+                is_mock=adapter.is_mock,
+                model_status=self.get_status(),
             )
 
         if use_mock_fallback:
-            raw_outputs = self._run_adapter(self._mock_adapter, coordinates)
+            raw_outputs = self._run_adapter(
+                self._mock_adapter,
+                coordinates,
+            )
+
             status = ModelStatus(
                 state=self._state,
                 mode="mock",
-                checkpoint=self._model_path.name if self._model_path is not None else None,
+                checkpoint=checkpoint_name_or_none(self._model_path),
                 device=self._device,
                 version=self._mock_adapter.status().version,
                 error_message=self._error_message,
             )
+
             return InferenceResult(
                 temperatures_k=raw_outputs,
                 is_mock=True,
@@ -163,11 +191,12 @@ class ModelManager:
         status = ModelStatus(
             state=self._state,
             mode="unavailable",
-            checkpoint=self._model_path.name if self._model_path is not None else None,
+            checkpoint=checkpoint_name_or_none(self._model_path),
             device=self._device,
             version=None,
             error_message=self._error_message,
         )
+
         raise ModelUnavailableError(
             "Trained PINN model is not ready and mock inference is disabled.",
             status=status,
@@ -178,31 +207,47 @@ class ModelManager:
         adapter: BaseModelAdapter,
         coordinates: Sequence[Sequence[float]],
     ) -> list[float]:
+        """Run adapter and validate output count and Kelvin range."""
         try:
             outputs = adapter.predict(coordinates)
+
         except InferenceExecutionError:
             raise
+
         except Exception as exc:
             self._logger.exception("Inference execution failed")
-            raise InferenceExecutionError("Model inference execution failed.") from exc
+            raise InferenceExecutionError(
+                "Model inference execution failed."
+            ) from exc
 
         if len(outputs) != len(coordinates):
             raise InferenceExecutionError(
-                f"Inference output count ({len(outputs)}) does not match input count ({len(coordinates)})."
+                f"Inference output count ({len(outputs)}) does not match "
+                f"input count ({len(coordinates)})."
             )
 
         validated: list[float] = []
-        for idx, value in enumerate(outputs):
-            temp = float(value)
-            if not math.isfinite(temp):
+
+        for index, value in enumerate(outputs):
+            temperature = float(value)
+
+            if not math.isfinite(temperature):
                 raise InferenceExecutionError(
-                    f"Inference produced non-finite temperature at index {idx}."
+                    f"Inference produced non-finite temperature at index {index}."
                 )
-            if not TEMPERATURE_SANITY_MIN_K <= temp <= TEMPERATURE_SANITY_MAX_K:
+
+            if not TEMPERATURE_SANITY_MIN_K <= temperature <= TEMPERATURE_SANITY_MAX_K:
                 raise InferenceExecutionError(
-                    f"Inference produced out-of-range temperature ({temp} K) at index {idx}; "
-                    f"expected [{TEMPERATURE_SANITY_MIN_K}, {TEMPERATURE_SANITY_MAX_K}] K."
+                    f"Inference produced out-of-range temperature "
+                    f"({temperature} K) at index {index}; expected "
+                    f"[{TEMPERATURE_SANITY_MIN_K}, {TEMPERATURE_SANITY_MAX_K}] K."
                 )
-            validated.append(temp)
+
+            validated.append(temperature)
 
         return validated
+
+
+def checkpoint_name_or_none(path: Path | None) -> str | None:
+    """Return a checkpoint filename when configured."""
+    return path.name if path is not None else None

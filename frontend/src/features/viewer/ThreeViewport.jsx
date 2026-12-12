@@ -1,3 +1,4 @@
+
 import { useCallback, useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
@@ -5,29 +6,95 @@ import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
 import bladeMeshUrl from '../../../../data/meshes/turbine_blade.stl?url'
 import './ThreeViewport.css'
 
-export default function ThreeViewport({ meshUrl = bladeMeshUrl, onStatusChange }) {
+const API_URL = 'http://localhost:8000'
+const BATCH_SIZE = 1000
+
+const BOUNDS = {
+  x: [-0.067045, 0.001],
+  y: [-0.000997, 0.038],
+  z: [0, 0.02],
+}
+
+const TEMP_MIN = 300
+const TEMP_MAX = 1300
+
+function temperatureColor(value) {
+  const normalized = THREE.MathUtils.clamp(
+    (value - TEMP_MIN) / (TEMP_MAX - TEMP_MIN),
+    0,
+    1,
+  )
+
+  const color = new THREE.Color()
+  color.setHSL((1 - normalized) * 0.67, 0.95, 0.5)
+  return color
+}
+
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value))
+}
+
+async function predictBatch(coordinates, signal) {
+  const response = await fetch(`${API_URL}/api/v1/predict`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    signal,
+    body: JSON.stringify({
+      coordinates,
+      options: { allow_mock: false },
+    }),
+  })
+
+  const data = await response.json()
+
+  if (!response.ok) {
+    throw new Error(data.error?.message || 'Temperature prediction failed.')
+  }
+
+  if (data.is_mock) {
+    throw new Error('Real model inference is required for this visualization.')
+  }
+
+  if (!Array.isArray(data.predictions) ||
+      data.predictions.length !== coordinates.length) {
+    throw new Error('Prediction count does not match mesh vertices.')
+  }
+
+  return data.predictions.map((item) => {
+    const temperature = Number(item.temperature_k)
+
+    if (!Number.isFinite(temperature)) {
+      throw new Error('The model returned an invalid temperature.')
+    }
+
+    return temperature
+  })
+}
+
+export default function ThreeViewport({
+  meshUrl = bladeMeshUrl,
+  timeSeconds = 5,
+  refreshKey = 0,
+}) {
   const containerRef = useRef(null)
   const cameraRef = useRef(null)
   const controlsRef = useRef(null)
   const defaultViewRef = useRef(null)
 
-  const [loadState, setLoadState] = useState({
-    status: 'loading',
-    message: 'Loading turbine blade mesh...',
-  })
-
-  useEffect(() => {
-    onStatusChange?.(loadState.status)
-  }, [loadState.status, onStatusChange])
+  const [status, setStatus] = useState('loading')
+  const [message, setMessage] = useState('Loading turbine blade...')
+  const [progress, setProgress] = useState(0)
+  const [temperatureRange, setTemperatureRange] = useState(null)
 
   const handleResetCamera = useCallback(() => {
     const camera = cameraRef.current
     const controls = controlsRef.current
-    const defaultView = defaultViewRef.current
-    if (!camera || !controls || !defaultView) return
+    const view = defaultViewRef.current
 
-    camera.position.copy(defaultView.position)
-    controls.target.copy(defaultView.target)
+    if (!camera || !controls || !view) return
+
+    camera.position.copy(view.position)
+    controls.target.copy(view.target)
     camera.updateProjectionMatrix()
     controls.update()
   }, [])
@@ -36,14 +103,26 @@ export default function ThreeViewport({ meshUrl = bladeMeshUrl, onStatusChange }
     const container = containerRef.current
     if (!container) return undefined
 
-    let isDisposed = false
-    const width = container.clientWidth || 1
-    const height = container.clientHeight || 1
+    const abortController = new AbortController()
+    let disposed = false
+    let animationFrame = 0
+    let mesh = null
+    let geometry = null
+    let material = null
 
     const scene = new THREE.Scene()
     scene.background = new THREE.Color(0xe2e8f0)
 
-    const camera = new THREE.PerspectiveCamera(45, width / height, 0.001, 100)
+    const width = container.clientWidth || 1
+    const height = container.clientHeight || 1
+
+    const camera = new THREE.PerspectiveCamera(
+      45,
+      width / height,
+      0.0001,
+      100,
+    )
+
     camera.position.set(0.1, 0.08, 0.12)
     cameraRef.current = camera
 
@@ -52,168 +131,266 @@ export default function ThreeViewport({ meshUrl = bladeMeshUrl, onStatusChange }
     renderer.setSize(width, height)
     container.appendChild(renderer.domElement)
 
-    const hemiLight = new THREE.HemisphereLight(0xf8fafc, 0x94a3b8, 0.7)
-    scene.add(hemiLight)
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x64748b, 1.1))
 
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.0)
-    keyLight.position.set(5, 8, 6)
-    scene.add(keyLight)
-
-    const rimLight = new THREE.DirectionalLight(0xe2e8f0, 0.45)
-    rimLight.position.set(-4, -3, -5)
-    scene.add(rimLight)
+    const light = new THREE.DirectionalLight(0xffffff, 1.3)
+    light.position.set(5, 8, 6)
+    scene.add(light)
 
     const controls = new OrbitControls(camera, renderer.domElement)
-    controls.enableRotate = true
-    controls.enableZoom = true
-    controls.enablePan = true
     controls.enableDamping = true
     controls.dampingFactor = 0.08
-    controls.target.set(0, 0, 0)
-    controls.update()
     controlsRef.current = controls
 
-    let bladeMesh = null
-    let bladeGeometry = null
-    let bladeMaterial = null
+    const resizeObserver = new ResizeObserver(() => {
+      const w = container.clientWidth
+      const h = container.clientHeight
 
-    const loader = new STLLoader()
-    loader.load(
-      meshUrl,
-      (geometry) => {
-        if (isDisposed) {
-          geometry.dispose()
-          return
-        }
+      if (!w || !h) return
+
+      camera.aspect = w / h
+      camera.updateProjectionMatrix()
+      renderer.setSize(w, h)
+    })
+
+    resizeObserver.observe(container)
+
+    const animate = () => {
+      animationFrame = requestAnimationFrame(animate)
+      controls.update()
+      renderer.render(scene, camera)
+    }
+
+    animate()
+
+    async function loadAndPredict() {
+      try {
+        setStatus('loading')
+        setProgress(0)
+        setTemperatureRange(null)
+        setMessage('Loading turbine blade geometry...')
+
+        const loader = new STLLoader()
+
+        geometry = await new Promise((resolve, reject) => {
+          loader.load(
+            meshUrl,
+            resolve,
+            undefined,
+            reject,
+          )
+        })
+
+        if (disposed) return
 
         geometry.computeVertexNormals()
         geometry.computeBoundingBox()
 
-        const box = geometry.boundingBox
+        const position = geometry.getAttribute('position')
+        const count = position.count
+
+        if (!count) {
+          throw new Error('The STL file contains no vertices.')
+        }
+
+        const originalPositions = new Float32Array(position.array)
+        const temperatures = new Float32Array(count)
+
+        setMessage(`Preparing ${count.toLocaleString()} mesh vertices...`)
+
+        const coordinates = []
+
+        for (let i = 0; i < count; i++) {
+          coordinates.push({
+            x: clamp(originalPositions[i * 3], ...BOUNDS.x),
+            y: clamp(originalPositions[i * 3 + 1], ...BOUNDS.y),
+            z: clamp(originalPositions[i * 3 + 2], ...BOUNDS.z),
+            t: clamp(Number(timeSeconds), 0, 10),
+          })
+        }
+
+        const totalBatches = Math.ceil(count / BATCH_SIZE)
+
+        let completed = 0
+        let minimum = Infinity
+        let maximum = -Infinity
+
+        for (let start = 0; start < count; start += BATCH_SIZE) {
+          if (disposed) return
+
+          const batch = coordinates.slice(start, start + BATCH_SIZE)
+
+          setMessage(
+            `Calculating temperatures: batch ${Math.floor(start / BATCH_SIZE) + 1} of ${totalBatches}`,
+          )
+
+          const values = await predictBatch(
+            batch,
+            abortController.signal,
+          )
+
+          for (let j = 0; j < values.length; j++) {
+            const temperature = values[j]
+            temperatures[start + j] = temperature
+            minimum = Math.min(minimum, temperature)
+            maximum = Math.max(maximum, temperature)
+          }
+
+          completed += values.length
+          setProgress(Math.round((completed / count) * 100))
+        }
+
+        if (disposed) return
+
+        const colors = new Float32Array(count * 3)
+
+        for (let i = 0; i < count; i++) {
+          const color = temperatureColor(temperatures[i])
+          colors[i * 3] = color.r
+          colors[i * 3 + 1] = color.g
+          colors[i * 3 + 2] = color.b
+        }
+
+        geometry.setAttribute(
+          'color',
+          new THREE.BufferAttribute(colors, 3),
+        )
+
         const center = new THREE.Vector3()
         const size = new THREE.Vector3()
-        box.getCenter(center)
-        box.getSize(size)
 
-        const material = new THREE.MeshStandardMaterial({
-          color: 0x64748b,
-          roughness: 0.35,
-          metalness: 0.25,
+        geometry.boundingBox.getCenter(center)
+        geometry.boundingBox.getSize(size)
+
+        material = new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          roughness: 0.42,
+          metalness: 0.15,
         })
 
-        const mesh = new THREE.Mesh(geometry, material)
-        // Display-only centering around bounding-box center; source geometry is preserved
+        mesh = new THREE.Mesh(geometry, material)
+
+        // Center only the displayed mesh. Predictions use original coordinates.
         mesh.position.sub(center)
         scene.add(mesh)
 
-        bladeMesh = mesh
-        bladeGeometry = geometry
-        bladeMaterial = material
+        const maxDimension = Math.max(size.x, size.y, size.z) || 1
+        const distance = maxDimension * 2.5
 
-        const maxDim = Math.max(size.x, size.y, size.z) || 1
-        const fovRad = THREE.MathUtils.degToRad(camera.fov)
-        const minAspect = Math.min(camera.aspect || 1, 1)
-        const fitDistance = (maxDim / (2 * Math.tan(fovRad / 2) * minAspect)) * 1.55
-
-        camera.near = Math.max(maxDim / 1000, 0.0001)
-        camera.far = maxDim * 100
-        const initialPosition = new THREE.Vector3(
-          fitDistance * 0.75,
-          fitDistance * 0.5,
-          fitDistance * 0.85,
+        camera.near = Math.max(maxDimension / 1000, 0.0001)
+        camera.far = maxDimension * 100
+        camera.position.set(
+          distance * 0.75,
+          distance * 0.5,
+          distance * 0.85,
         )
-        const initialTarget = new THREE.Vector3(0, 0, 0)
-
-        camera.position.copy(initialPosition)
         camera.updateProjectionMatrix()
 
-        controls.target.copy(initialTarget)
-        controls.minDistance = maxDim * 0.4
-        controls.maxDistance = maxDim * 6
+        controls.target.set(0, 0, 0)
+        controls.minDistance = maxDimension * 0.4
+        controls.maxDistance = maxDimension * 6
         controls.update()
 
         defaultViewRef.current = {
-          position: initialPosition.clone(),
-          target: initialTarget.clone(),
+          position: camera.position.clone(),
+          target: controls.target.clone(),
         }
 
-        setLoadState({
-          status: 'ready',
-          message: 'Turbine blade mesh loaded (STL, 4,720 triangles).',
+        setTemperatureRange({
+          min: minimum,
+          max: maximum,
         })
-      },
-      undefined,
-      () => {
-        if (isDisposed) return
-        defaultViewRef.current = null
-        setLoadState({
-          status: 'error',
-          message: 'Failed to load turbine blade mesh.',
-        })
-      },
-    )
 
-    const handleResize = () => {
-      const nextWidth = container.clientWidth
-      const nextHeight = container.clientHeight
-      if (!nextWidth || !nextHeight) return
-      camera.aspect = nextWidth / nextHeight
-      camera.updateProjectionMatrix()
-      renderer.setSize(nextWidth, nextHeight)
+        setProgress(100)
+        setStatus('ready')
+        setMessage(
+          `Real PINN temperature map loaded · ${count.toLocaleString()} vertices · ${timeSeconds} s`,
+        )
+      } catch (error) {
+        if (disposed || error.name === 'AbortError') return
+
+        console.error('AeroTwin visualization error:', error)
+
+        setStatus('error')
+        setMessage(error.message || 'Failed to generate temperature map.')
+      }
     }
 
-    const resizeObserver = new ResizeObserver(handleResize)
-    resizeObserver.observe(container)
-
-    let animationFrameId = 0
-    const animate = () => {
-      animationFrameId = window.requestAnimationFrame(animate)
-      controls.update()
-      renderer.render(scene, camera)
-    }
-    animate()
+    loadAndPredict()
 
     return () => {
-      isDisposed = true
+      disposed = true
+      abortController.abort()
+
+      cancelAnimationFrame(animationFrame)
+      resizeObserver.disconnect()
+      controls.dispose()
+
       cameraRef.current = null
       controlsRef.current = null
       defaultViewRef.current = null
-      window.cancelAnimationFrame(animationFrameId)
-      resizeObserver.disconnect()
-      controls.dispose()
-      if (bladeMesh) scene.remove(bladeMesh)
-      if (bladeGeometry) bladeGeometry.dispose()
-      if (bladeMaterial) bladeMaterial.dispose()
+
+      if (mesh) scene.remove(mesh)
+      if (geometry) geometry.dispose()
+      if (material) material.dispose()
+
       renderer.dispose()
+
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement)
       }
     }
-  }, [meshUrl])
+  }, [meshUrl, timeSeconds, refreshKey])
 
   return (
     <div className="three-viewport-wrapper">
       <div
         ref={containerRef}
         className="three-viewport-canvas"
-        aria-label="3D scene viewport"
+        aria-label="Three-dimensional PINN temperature visualization"
       />
+
       <button
         type="button"
         className="three-viewport-reset"
         onClick={handleResetCamera}
-        disabled={loadState.status !== 'ready'}
-        aria-label="Reset camera view"
+        disabled={status !== 'ready'}
       >
         Reset view
       </button>
+
       <div
-        className={`three-viewport-overlay three-viewport-overlay--${loadState.status}`}
+        className={`three-viewport-overlay three-viewport-overlay--${status}`}
         role="status"
         aria-live="polite"
       >
-        {loadState.message}
+        {message}
+        {status === 'loading' && (
+          <div className="temperature-progress">
+            <div
+              className="temperature-progress-fill"
+              style={{ width: `${progress}%` }}
+            />
+          </div>
+        )}
       </div>
+
+      {status === 'ready' && (
+        <div className="temperature-legend">
+          <div className="legend-heading">Temperature distribution</div>
+          <div className="legend-gradient" />
+          <div className="legend-values">
+            <span>{TEMP_MIN} K</span>
+            <span>{TEMP_MAX} K</span>
+          </div>
+          {temperatureRange && (
+            <div className="legend-range">
+              Actual range: {temperatureRange.min.toFixed(1)}–
+              {temperatureRange.max.toFixed(1)} K
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }

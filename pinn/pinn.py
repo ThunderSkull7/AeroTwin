@@ -1,292 +1,317 @@
-#=============================== AEROTWIN PROJECT =============================#
+
+"""AeroTwin physically scaled 3D transient heat PINN benchmark."""
+
+from pathlib import Path
+
+import math
 import torch
 import torch.nn as nn
-import numpy as np
-from torch.utils.data import TensorDataset, DataLoader
 
-# 1. Device Configuration
+from torch.utils.data import DataLoader, TensorDataset
 
-device = "cuda" if torch.cuda.is_available() else "cpu"
-print("Device:", device)
+from pinn.model import AeroTwinModel
 
-# 2. Thermal Diffusion and Heat Equation
 
-alpha = 0.01
-print("3D Heat Equation:")
-print("dT/dt = aplha * (d2T/dx2 + d2T/dy2 + d2T/dz2)")
+# ============================================================
+# 1. DEVICE AND TRAINING CONFIGURATION
+# ============================================================
 
-# 3. Generate synthetic dataset
+DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-N = 10000
-x = torch.rand(N, 1)  
-y = torch.rand(N, 1)
-z = torch.rand(N, 1)
-t = torch.rand(N, 1) # Time
+EPOCHS = 100
+SAMPLE_COUNT = 4000
+BATCH_SIZE = 256
+LEARNING_RATE = 0.001
 
-# Temperature solution used in analysis
+# Inconel 718 at approximately 298 K
+ALPHA = 3.200e-6
 
-T =(torch.exp(-3 * np.pi**2 * alpha * t)*torch.sin(np.pi * x)*torch.sin(np.pi * y)*torch.sin(np.pi * z))
+# Physical domain bounds from AeroTwin documentation
+X_MIN, X_MAX = -0.067045, 0.001000
+Y_MIN, Y_MAX = -0.000997, 0.038000
+Z_MIN, Z_MAX = 0.000000, 0.020000
 
-# Combine input coordinates
+T_MIN, T_MAX = 0.0, 10.0
 
-X = torch.cat((x, y, z, t), dim=1)
-print("Input shape:", X.shape)
-print("Output shape:", T.shape)
+DX = X_MAX - X_MIN
+DY = Y_MAX - Y_MIN
+DZ = Z_MAX - Z_MIN
+DT = T_MAX - T_MIN
 
-# 4. Create pytorch dataset
-dataset = TensorDataset(X, T)
+# Temperature normalization
+T_REF = 800.0
+DELTA_T = 500.0
 
-loader = DataLoader(dataset,
-                    batch_size = 256,
-                    shuffle = True)
+# Synthetic rectangular-domain benchmark
+TEMPERATURE_AMPLITUDE_K = 250.0
 
+CHECKPOINT_DIR = Path("pinn/models")
+CHECKPOINT_PATH = CHECKPOINT_DIR / "aerotwin_physical_benchmark.pth"
 
-# 5. Building a Neural Network
-class AeroTwinModel(nn.Module):
-    def __init__(self):
-        super().__init__()
 
-        self.network = nn.Sequential(nn.Linear(4, 64),
-                                     nn.Tanh(),
-                                     
-                                     nn.Linear(64, 64),
-                                     nn.Tanh(),
-                                     
-                                     nn.Linear(64, 64),
-                                     nn.Tanh(),
-                                     
-                                     nn.Linear(64, 1))
-    def forward(self, x):
-        return self.network(x)
+# ============================================================
+# 2. ANALYTICAL HEAT-EQUATION BENCHMARK
+# ============================================================
 
-# 6. Initialize model
+def analytical_temperature(normalized_coordinates):
+    """Return normalized analytical temperature for a rectangular domain."""
 
-model = AeroTwinModel().to(device)
+    x_hat = normalized_coordinates[:, 0:1]
+    y_hat = normalized_coordinates[:, 1:2]
+    z_hat = normalized_coordinates[:, 2:3]
+    t_hat = normalized_coordinates[:, 3:4]
 
-# 7. Loss Function
+    # Convert normalized coordinates [-1, 1] to [0, 1]
+    x_unit = (x_hat + 1.0) / 2.0
+    y_unit = (y_hat + 1.0) / 2.0
+    z_unit = (z_hat + 1.0) / 2.0
 
-loss_fn = nn.MSELoss()
+    # Convert normalized time to physical seconds
+    physical_time = (t_hat + 1.0) * DT / 2.0
 
-# 8. Optimizer
+    # Exact decay rate for the rectangular-domain heat equation
+    decay_rate = ALPHA * math.pi**2 * (
+        (1.0 / DX**2)
+        + (1.0 / DY**2)
+        + (1.0 / DZ**2)
+    )
 
-optimizer = torch.optim.Adam(model.parameters(),
-                             lr=0.001) 
+    decay = torch.exp(-decay_rate * physical_time)
 
-# 9. Training the model
+    spatial_field = (
+        torch.sin(math.pi * x_unit)
+        * torch.sin(math.pi * y_unit)
+        * torch.sin(math.pi * z_unit)
+    )
 
-epochs = 300
+    temperature_k = (
+        T_REF
+        + TEMPERATURE_AMPLITUDE_K * decay * spatial_field
+    )
 
-for epoch in range(epochs):
-    model.train()
+    return (temperature_k - T_REF) / DELTA_T
 
-    total_loss = 0
 
-    for X_batch, T_batch in loader:
-        X_batch = X_batch.to(device)
-        T_batch = T_batch.to(device)
+# ============================================================
+# 3. PHYSICS RESIDUAL
+# ============================================================
 
-        # Prediction
-        T_pred = model(X_batch)
+def calculate_physics_residual(model, coordinates):
+    """Calculate normalized 3D transient heat-equation residual."""
 
-        # Calculate loss
-        loss = loss_fn(T_pred,T_batch)
+    coordinates = coordinates.detach().clone().requires_grad_(True)
 
-        # Backpropagation
-        optimizer.zero_grad()
-        loss.backward()
-        optimizer.step()
-        total_loss += loss.item()
+    temperature_hat = model(coordinates)
 
-    if epoch % 50 == 0:
-        print(f"Epoch: {epoch},"f"Loss: {total_loss / len(loader):.6f}")
+    first_derivatives = torch.autograd.grad(
+        temperature_hat,
+        coordinates,
+        grad_outputs=torch.ones_like(temperature_hat),
+        create_graph=True,
+    )[0]
+
+    temperature_x = first_derivatives[:, 0:1]
+    temperature_y = first_derivatives[:, 1:2]
+    temperature_z = first_derivatives[:, 2:3]
+    temperature_t = first_derivatives[:, 3:4]
+
+    second_x = torch.autograd.grad(
+        temperature_x,
+        coordinates,
+        grad_outputs=torch.ones_like(temperature_x),
+        create_graph=True,
+    )[0][:, 0:1]
+
+    second_y = torch.autograd.grad(
+        temperature_y,
+        coordinates,
+        grad_outputs=torch.ones_like(temperature_y),
+        create_graph=True,
+    )[0][:, 1:2]
+
+    second_z = torch.autograd.grad(
+        temperature_z,
+        coordinates,
+        grad_outputs=torch.ones_like(temperature_z),
+        create_graph=True,
+    )[0][:, 2:3]
+
+    # Chain-rule scaling from normalized to physical coordinates
+    scale_x = 2.0 / DX
+    scale_y = 2.0 / DY
+    scale_z = 2.0 / DZ
+    scale_t = 2.0 / DT
 
-# 10. Test the Model
+    residual = (
+        scale_t * temperature_t
+        - ALPHA * (
+            scale_x**2 * second_x
+            + scale_y**2 * second_y
+            + scale_z**2 * second_z
+        )
+    )
 
-model.eval()
+    return residual
 
-test_input = torch.tensor([[0.5, 0.5, 0.5, 0.5]],
-                          dtype = torch.float32).to(device)
 
-with torch.no_grad():
+# ============================================================
+# 4. CHECKPOINT SAVING
+# ============================================================
 
-    predicted_temperature = model(test_input)
-print("Predicted Temperature:", predicted_temperature.item())
+def save_checkpoint(model, epoch, final_loss):
+    """Save model weights and physical normalization metadata."""
 
-# 11. Model Evaluation 
+    CHECKPOINT_DIR.mkdir(parents=True, exist_ok=True)
 
-model.eval()
+    checkpoint = {
+        "model_state_dict": model.state_dict(),
+        "model_name": "AeroTwinModel",
+        "checkpoint_version": 2,
 
-N_test =2000
+        "input_features": ["x", "y", "z", "t"],
+        "input_normalization": "[-1, 1]",
 
-x_test = torch.rand(N_test, 1)
-y_test = torch.rand(N_test, 1)
-z_test = torch.rand(N_test, 1)
-t_test = torch.rand(N_test, 1)
+        "coordinate_bounds": {
+            "x": [X_MIN, X_MAX],
+            "y": [Y_MIN, Y_MAX],
+            "z": [Z_MIN, Z_MAX],
+            "t": [T_MIN, T_MAX],
+        },
 
-X_test = torch.cat(
-    (x_test, y_test, z_test, t_test), dim=1
-).to(device)
+        "output_quantity": "normalized_temperature",
+        "temperature_reference_k": T_REF,
+        "temperature_scale_k": DELTA_T,
+        "temperature_range_k": [300.0, 1300.0],
 
-T_actual = (
-    torch.exp(-3 * np.pi**2 * alpha * t_test)
-    * torch.sin(np.pi * x_test)
-    * torch.sin(np.pi * y_test)
-    * torch.sin(np.pi * z_test)
-).to(device)
+        "thermal_diffusivity_m2_s": ALPHA,
+        "material": "Inconel 718 reference at 298 K",
 
-with torch.no_grad():
-    T_predicted = model(X_test)
+        "benchmark": "analytical_rectangular_domain_heat_equation",
+        "temperature_amplitude_k": TEMPERATURE_AMPLITUDE_K,
 
-# Calculate errors
+        "hidden_width": 64,
+        "hidden_layers": 3,
 
-mse = torch.mean((T_actual - T_predicted)**2)
+        "training_epochs": EPOCHS,
+        "completed_epochs": epoch,
+        "learning_rate": LEARNING_RATE,
+        "final_training_loss": final_loss,
+    }
 
-mae = torch.mean(torch.abs(T_actual - T_predicted))
+    torch.save(checkpoint, CHECKPOINT_PATH)
 
-rmse = torch.sqrt(mse)
+    print("\nCheckpoint saved:", CHECKPOINT_PATH)
 
-print("------------------------------------")
-print("MSE:", mse.item())
-print("MAE:", mae.item())
-print("RMSE:", rmse.item())
-print("------------------------------------")
-print("------------------------------------")
 
+# ============================================================
+# 5. TRAINING
+# ============================================================
 
+def main():
 
-print("\nModel Performance evaluated under lr changes and hidden units changes")
-print("------------------------------------")
-print("MSE:", mse.item())
-print("MAE:", mae.item())
-print("RMSE:", rmse.item())
+    print("AEROTWIN PHYSICAL HEAT PINN")
+    print("==========================")
+    print("Device:", DEVICE)
+    print("Material: Inconel 718")
+    print("Thermal diffusivity:", ALPHA)
+    print("Temperature reference:", T_REF, "K")
+    print("Temperature scale:", DELTA_T, "K")
 
+    # Generate normalized training coordinates
+    coordinates = torch.rand(SAMPLE_COUNT, 4) * 2.0 - 1.0
 
-# ==========================================
-# 12. TEMPERATURE VISUALIZATION
-# ==========================================
+    targets = analytical_temperature(coordinates)
 
-import matplotlib.pyplot as plt
+    dataset = TensorDataset(coordinates, targets)
 
-model.eval()
+    loader = DataLoader(
+        dataset,
+        batch_size=BATCH_SIZE,
+        shuffle=True,
+    )
 
-grid_size = 50
+    model = AeroTwinModel().to(DEVICE)
 
-x = np.linspace(0, 1, grid_size)
-y = np.linspace(0, 1, grid_size)
+    optimizer = torch.optim.Adam(
+        model.parameters(),
+        lr=LEARNING_RATE,
+    )
 
-X_grid, Y_grid = np.meshgrid(x, y)
+    mse = nn.MSELoss()
 
-Z_grid = np.full_like(X_grid, 0.5)
-T_grid = np.full_like(X_grid, 0.5)
+    final_loss = None
 
-inputs = np.stack(
-    [
-        X_grid.flatten(),
-        Y_grid.flatten(),
-        Z_grid.flatten(),
-        T_grid.flatten()
-    ],
-    axis=1
-)
+    for epoch in range(1, EPOCHS + 1):
 
-inputs_tensor = torch.tensor(
-    inputs,
-    dtype=torch.float32
-).to(device)
+        model.train()
 
-with torch.no_grad():
-    predictions = model(inputs_tensor)
+        total_data_loss = 0.0
+        total_physics_loss = 0.0
 
-predictions = predictions.cpu().numpy()
+        for batch_coordinates, batch_targets in loader:
 
-predicted_temperature = predictions.reshape(
-    grid_size, grid_size
-)
+            batch_coordinates = batch_coordinates.to(DEVICE)
+            batch_targets = batch_targets.to(DEVICE)
 
-# Analytical solution
+            optimizer.zero_grad()
 
-actual_temperature = (
-    np.exp(-3 * np.pi**2 * alpha * 0.5)
-    * np.sin(np.pi * X_grid)
-    * np.sin(np.pi * Y_grid)
-    * np.sin(np.pi * 0.5)
-)
+            # Analytical data loss
+            predicted = model(batch_coordinates)
 
-# Plot predicted temperature
+            data_loss = mse(predicted, batch_targets)
 
-plt.figure(figsize=(8, 6))
+            # Physics-informed PDE residual
+            residual = calculate_physics_residual(
+                model,
+                batch_coordinates,
+            )
 
-plt.contourf(
-    X_grid,
-    Y_grid,
-    predicted_temperature,
-    levels=30
-)
+            physics_loss = torch.mean(residual**2)
 
-plt.colorbar(label="Temperature")
+            # Combined objective
+            loss = data_loss + 0.1 * physics_loss
 
-plt.title("Predicted 3D Heat Distribution (z=0.5)")
+            loss.backward()
+            optimizer.step()
 
-plt.xlabel("X")
-plt.ylabel("Y")
+            total_data_loss += data_loss.item()
+            total_physics_loss += physics_loss.item()
 
-plt.show()
+        average_data_loss = total_data_loss / len(loader)
+        average_physics_loss = total_physics_loss / len(loader)
 
-# ==========================================
-# 13. COMPARISON
-# ==========================================
+        final_loss = average_data_loss + 0.1 * average_physics_loss
 
-plt.figure(figsize=(15, 5))
+        if epoch == 1 or epoch % 10 == 0 or epoch == EPOCHS:
 
-plt.subplot(1, 3, 1)
+            print(
+                f"Epoch {epoch}/{EPOCHS} "
+                f"| Data Loss: {average_data_loss:.8f} "
+                f"| Physics Loss: {average_physics_loss:.8f}"
+            )
 
-plt.contourf(
-    X_grid, Y_grid,
-    actual_temperature,
-    levels=30
-)
+    save_checkpoint(model, EPOCHS, final_loss)
 
-plt.title("Actual Temperature")
-plt.colorbar()
+    # Test prediction
+    model.eval()
 
-plt.subplot(1, 3, 2)
+    test_coordinates = torch.zeros(
+        (1, 4),
+        dtype=torch.float32,
+        device=DEVICE,
+    )
 
-plt.contourf(
-    X_grid, Y_grid,
-    predicted_temperature,
-    levels=30
-)
+    with torch.no_grad():
+        normalized_prediction = model(test_coordinates).item()
 
-plt.title("Predicted Temperature")
-plt.colorbar()
+    physical_prediction = T_REF + DELTA_T * normalized_prediction
 
-plt.subplot(1, 3, 3)
+    print("\nTRAINING COMPLETED")
+    print("==================")
+    print("Normalized prediction:", normalized_prediction)
+    print("Converted benchmark temperature:", physical_prediction, "K")
+    print("Checkpoint:", CHECKPOINT_PATH)
 
-error = np.abs(
-    actual_temperature - predicted_temperature
-)
 
-plt.contourf(
-    X_grid, Y_grid,
-    error,
-    levels=30
-)
-
-plt.title("Absolute Error")
-plt.colorbar()
-
-plt.tight_layout()
-
-plt.show()
-
-# ==========================================
-# 14. SAVE MODEL
-# ==========================================
-
-torch.save(
-    model.state_dict(),
-    "aerotwin_heat_model.pth"
-)
-
-print("Model saved successfully!")
-print("----------------------------")
+if __name__ == "__main__":
+    main()

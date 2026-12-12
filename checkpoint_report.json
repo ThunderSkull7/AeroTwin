@@ -1,0 +1,78 @@
+{
+  "metadata": {
+    "model_name": "AeroTwinModel",
+    "checkpoint_version": 2,
+    "input_features": [
+      "x",
+      "y",
+      "z",
+      "t"
+    ],
+    "input_normalization": "[-1, 1]",
+    "coordinate_bounds": {
+      "x": [
+        -0.067045,
+        0.001
+      ],
+      "y": [
+        -0.000997,
+        0.038
+      ],
+      "z": [
+        0.0,
+        0.02
+      ],
+      "t": [
+        0.0,
+        10.0
+      ]
+    },
+    "output_quantity": "normalized_temperature",
+    "temperature_reference_k": 800.0,
+    "temperature_scale_k": 500.0,
+    "temperature_range_k": [
+      300.0,
+      1300.0
+    ],
+    "thermal_diffusivity_m2_s": 3.2e-06,
+    "material": "Inconel 718 reference at 298 K",
+    "benchmark": "analytical_rectangular_domain_heat_equation",
+    "temperature_amplitude_k": 250.0,
+    "hidden_width": 64,
+    "hidden_layers": 3,
+    "training_epochs": 100,
+    "completed_epochs": 100,
+    "learning_rate": 0.001,
+    "final_training_loss": 9.009591706217179e-05
+  },
+  "parameter_shapes": {
+    "network.0.weight": [
+      64,
+      4
+    ],
+    "network.0.bias": [
+      64
+    ],
+    "network.2.weight": [
+      64,
+      64
+    ],
+    "network.2.bias": [
+      64
+    ],
+    "network.4.weight": [
+      64,
+      64
+    ],
+    "network.4.bias": [
+      64
+    ],
+    "network.6.weight": [
+      1,
+      64
+    ],
+    "network.6.bias": [
+      1
+    ]
+  }
+}
