@@ -2,6 +2,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import './App.css'
 import ThreeViewport from '../features/viewer/ThreeViewport'
+import './App.css'
+
+const VIEWER_STATUS_LABELS = {
+  loading: 'Loading mesh',
+  ready: 'Mesh loaded',
+  error: 'Mesh error',
+}
 
 const API_URL = 'http://localhost:8000'
 
@@ -13,6 +20,7 @@ const INITIAL_INPUT = {
 }
 
 export default function App() {
+  const [viewerStatus, setViewerStatus] = useState('loading')
   const [input, setInput] = useState(INITIAL_INPUT)
   const [health, setHealth] = useState(null)
   const [prediction, setPrediction] = useState(null)
