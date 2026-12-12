@@ -1,7 +1,16 @@
-﻿
 import { useEffect, useState } from 'react'
-import './App.css'
+import EmptyState from '../components/EmptyState'
+import SectionPanel from '../components/SectionPanel'
+import HeatmapPanel from '../features/heatmap/HeatmapPanel'
+import ModelInfoPanel from '../features/model-info/ModelInfoPanel'
 import ThreeViewport from '../features/viewer/ThreeViewport'
+import './App.css'
+
+const VIEWER_STATUS_LABELS = {
+  loading: 'Loading mesh',
+  ready: 'Mesh loaded',
+  error: 'Mesh error',
+}
 
 const INITIAL_INPUT = {
   x: '-0.0330225',
@@ -13,6 +22,7 @@ const INITIAL_INPUT = {
 const API_URL = 'http://localhost:8000'
 
 export default function App() {
+  const [viewerStatus, setViewerStatus] = useState('loading')
   const [input, setInput] = useState(INITIAL_INPUT)
   const [health, setHealth] = useState(null)
   const [prediction, setPrediction] = useState(null)
@@ -136,17 +146,7 @@ export default function App() {
         <aside className="side-column">
           <ModelInfoPanel />
 
-          <SectionPanel
-            id="legend"
-            title="Temperature & Legend"
-            subtitle="Reserved for temperature range & color scale"
-            status="Unavailable"
-          >
-            <EmptyState
-              title="Color Scale Unavailable"
-              description="Temperature range and color legend are not connected yet."
-            />
-          </SectionPanel>
+          <HeatmapPanel />
         </aside>
 
         <SectionPanel
@@ -160,7 +160,7 @@ export default function App() {
             title="Charts Unavailable"
             description="Plotly time-series and residual charts are not connected yet."
           />
-        </section>
+        </SectionPanel>
 
         <section className="panel model-panel">
           <span className="eyebrow">CHECKPOINT INFORMATION</span>
