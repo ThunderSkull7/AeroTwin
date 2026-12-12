@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 from starlette.applications import Starlette
+from backend.app.api.runs import create_run, get_run, list_runs
+from backend.app.db.database import Database
+from backend.app.db.repository import RunRepository
 from starlette.exceptions import HTTPException
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
@@ -90,6 +93,9 @@ def create_app(
     routes = [
         Route("/health", endpoint=health_check, methods=["GET"]),
         Route("/api/v1/predict", endpoint=predict, methods=["POST"]),
+        Route("/api/v1/runs", endpoint=create_run, methods=["POST"]),
+        Route("/api/v1/runs", endpoint=list_runs, methods=["GET"]),
+        Route("/api/v1/runs/{run_id:int}", endpoint=get_run, methods=["GET"]),
     ]
 
     exception_handlers = {
@@ -106,6 +112,7 @@ def create_app(
     application.state.settings = resolved_settings
     application.state.logger = logger
     application.state.model_manager = resolved_manager
+    application.state.run_repository = RunRepository(Database())
     return application
 
 
