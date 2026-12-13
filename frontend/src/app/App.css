@@ -11,22 +11,23 @@
   flex-wrap: wrap;
   gap: 20px;
   padding-bottom: 28px;
-  border-bottom: 1px solid #26364b;
+  border-bottom: 1px solid #3D3C37;
 }
 
 .header h1 {
   margin: 8px 0;
   font-size: clamp(2rem, 5vw, 3rem);
   letter-spacing: -1.5px;
+  color: #D8CBB3;
 }
 
 .header p, .panel-heading p {
-  color: #94a3b8;
+  color: #B5A88F;
   margin: 5px 0;
 }
 
 .eyebrow {
-  color: #38bdf8;
+  color: #C9874B;
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 1.8px;
@@ -40,11 +41,12 @@
   border-radius: 20px;
   font-size: 12px;
   font-weight: 700;
-  background: #1e293b;
+  background: #262623;
+  border: 1px solid #3D3C37;
 }
 
-.online { color: #4ade80; }
-.offline { color: #f87171; }
+.online { color: #A7D7B8; }
+.offline { color: #F2B8B5; }
 
 .status-dot {
   width: 8px;
@@ -61,8 +63,8 @@
 }
 
 .info-card, .panel {
-  background: #111e30;
-  border: 1px solid #26364b;
+  background: #262623;
+  border: 1px solid #3D3C37;
   border-radius: 14px;
   padding: 22px;
 }
@@ -195,7 +197,7 @@ button {
   justify-content: space-between;
   gap: 15px;
   padding: 13px 0;
-  border-bottom: 1px solid #26364b;
+  border-bottom: 1px solid #3D3C37;
   font-size: 13px;
 }
 

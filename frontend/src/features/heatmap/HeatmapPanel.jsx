@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import EmptyState from '../../components/EmptyState'
 import MetricItem from '../../components/MetricItem'
 import SectionPanel from '../../components/SectionPanel'
@@ -10,9 +11,17 @@ const HEATMAP_STATUS_BADGES = {
   error: { label: 'Error', tone: 'error' },
 }
 
+const LEGEND_STEPS = [
+  { id: 'step-1', label: 'Low', toneClass: 'legend-step--1' },
+  { id: 'step-2', label: 'Mid-Low', toneClass: 'legend-step--2' },
+  { id: 'step-3', label: 'Mid', toneClass: 'legend-step--3' },
+  { id: 'step-4', label: 'Mid-High', toneClass: 'legend-step--4' },
+  { id: 'step-5', label: 'High', toneClass: 'legend-step--5' },
+]
+
 /**
- * Structured heatmap presentation area and colour-scale contract.
- * Keeps UI in a pending/unavailable state until validated units and bounds are confirmed.
+ * Reusable temperature legend and display controls.
+ * Keeps range, unit, and colour mapping pending until confirmed by owners.
  *
  * @param {Object} props
  * @param {'unavailable'|'pending'|'ready'|'error'} [props.status='unavailable']
@@ -30,6 +39,9 @@ export default function HeatmapPanel({
   scaleName = null,
   statusMessage,
 }) {
+  const [legendView, setLegendView] = useState('stepped')
+  const [showMetadata, setShowMetadata] = useState(true)
+
   const hasValidatedRange =
     status === 'ready' &&
     typeof unit === 'string' &&
@@ -49,26 +61,76 @@ export default function HeatmapPanel({
   return (
     <SectionPanel
       id="legend"
-      title="Temperature Heatmap & Scale"
-      subtitle="Colour-scale foundation for validated thermal fields"
+      title="Temperature Legend & Controls"
+      subtitle="Stepped legend and display controls"
       status={badge.label}
       statusTone={badge.tone}
     >
-      <dl className="metric-list">
-        <MetricItem label="Temperature Range" value={rangeDisplay} />
-        <MetricItem label="Unit" value={unitDisplay} />
-        <MetricItem label="Colour Scale" value={scaleDisplay} />
-      </dl>
+      <div className="heatmap-controls" role="group" aria-label="Legend display controls">
+        <div className="heatmap-control-group">
+          <button
+            type="button"
+            className={`heatmap-control-btn ${legendView === 'stepped' ? 'is-active' : ''}`}
+            aria-pressed={legendView === 'stepped'}
+            onClick={() => setLegendView('stepped')}
+          >
+            Stepped Legend
+          </button>
+          <button
+            type="button"
+            className={`heatmap-control-btn ${legendView === 'compact' ? 'is-active' : ''}`}
+            aria-pressed={legendView === 'compact'}
+            onClick={() => setLegendView('compact')}
+          >
+            Compact
+          </button>
+        </div>
 
-      {hasValidatedRange ? (
-        <div className="heatmap-scale-region" aria-label="Temperature colour scale">
-          <div className="heatmap-scale-track heatmap-scale-track--ready" />
+        <button
+          type="button"
+          className={`heatmap-control-btn ${showMetadata ? 'is-active' : ''}`}
+          aria-pressed={showMetadata}
+          onClick={() => setShowMetadata((prev) => !prev)}
+        >
+          {showMetadata ? 'Hide Scale Info' : 'Show Scale Info'}
+        </button>
+      </div>
+
+      {showMetadata && (
+        <dl className="metric-list">
+          <MetricItem label="Temperature Range" value={rangeDisplay} />
+          <MetricItem label="Unit" value={unitDisplay} />
+          <MetricItem label="Colour Scale" value={scaleDisplay} />
+        </dl>
+      )}
+
+      {legendView === 'stepped' ? (
+        <div className="heatmap-scale-region" aria-label="Temperature legend scale">
+          <div className="heatmap-stepped-bar">
+            {LEGEND_STEPS.map((step) => (
+              <div
+                key={step.id}
+                className={`heatmap-step ${step.toneClass}`}
+                title={`${step.label} (pending confirmation)`}
+              />
+            ))}
+          </div>
           <div className="heatmap-scale-bounds">
-            <span>{minValue} {unit}</span>
-            <span>{maxValue} {unit}</span>
+            <span>{hasValidatedRange ? `${minValue} ${unit}` : 'Min: Pending'}</span>
+            <span>{hasValidatedRange ? `${maxValue} ${unit}` : 'Max: Pending'}</span>
           </div>
         </div>
       ) : (
+        <div className="heatmap-compact-box">
+          <span>
+            {hasValidatedRange
+              ? `${minValue} – ${maxValue} ${unit}`
+              : 'Legend scale: Pending confirmation'}
+          </span>
+        </div>
+      )}
+
+      {!hasValidatedRange && (
         <EmptyState
           title="Colour Scale Pending"
           description={
