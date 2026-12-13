@@ -111,7 +111,7 @@ export default function ThreeViewport({
     let material = null
 
     const scene = new THREE.Scene()
-    scene.background = new THREE.Color(0xe2e8f0)
+    scene.background = new THREE.Color(0x13161A)
 
     const width = container.clientWidth || 1
     const height = container.clientHeight || 1
@@ -358,6 +358,16 @@ export default function ThreeViewport({
       >
         Reset view
       </button>
+
+      {status === 'error' && (
+        <div className="three-viewport-empty" aria-hidden="true">
+          <span className="three-viewport-empty-kicker">VIEWPORT STANDBY</span>
+          <p className="three-viewport-empty-title">3D Thermal Field Unavailable</p>
+          <p className="three-viewport-empty-desc">
+            Backend is offline or unreachable. Connect the prediction service to view blade temperatures.
+          </p>
+        </div>
+      )}
 
       <div
         className={`three-viewport-overlay three-viewport-overlay--${status}`}
