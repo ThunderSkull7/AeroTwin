@@ -1,4 +1,4 @@
-﻿
+
 import { useCallback, useEffect, useState } from 'react'
 import './App.css'
 import ThreeViewport from '../features/viewer/ThreeViewport'
@@ -209,19 +209,26 @@ export default function App() {
       <section className="overview">
         <div className="info-card">
           <span className="card-label">BACKEND</span>
-          <strong>{health ? 'Connected' : 'Offline'}</strong>
+          <strong className="kpi-value">
+            <span
+              className={`status-dot ${health ? 'status-dot--live' : 'status-dot--offline'}`}
+            />
+            {health ? 'Connected' : 'Offline'}
+          </strong>
           <span className="card-detail">API connection status</span>
         </div>
 
         <div className="info-card">
           <span className="card-label">MODEL</span>
-          <strong>{model?.state || (model?.checkpoint ? 'Ready' : 'Unknown')}</strong>
+          <strong className="kpi-value">
+            {model?.state || (model?.checkpoint ? 'Ready' : 'Unknown')}
+          </strong>
           <span className="card-detail">Inference availability</span>
         </div>
 
         <div className="info-card">
           <span className="card-label">SAVED RUNS</span>
-          <strong>{history.length}</strong>
+          <strong className="kpi-value kpi-value--mint">{history.length}</strong>
           <span className="card-detail">Simulation history records</span>
         </div>
       </section>
@@ -274,23 +281,17 @@ export default function App() {
           </section>
 
           <section className="panel">
-            <span className="eyebrow">TEMPERATURE LEGEND</span>
-            <h2>Temperature Range</h2>
-            <div
-              style={{
-                height: '14px',
-                borderRadius: '8px',
-                margin: '18px 0 8px',
-                background: 'linear-gradient(to right, blue, cyan, yellow, red)',
-              }}
-            />
-            <div className="model-row">
-              <span>Minimum</span>
-              <strong>300 K</strong>
+            <div className="panel-heading">
+              <div>
+                <span className="eyebrow">TEMPERATURE LEGEND</span>
+                <h2>Temperature Range</h2>
+              </div>
+              {!health && <span className="tag warning">Default Range</span>}
             </div>
-            <div className="model-row">
-              <span>Maximum</span>
-              <strong>1300 K</strong>
+            <div className="legend-bar" />
+            <div className="legend-ticks">
+              <span>Min: 300 K</span>
+              <span>Max: 1300 K</span>
             </div>
           </section>
         </aside>
@@ -306,7 +307,7 @@ export default function App() {
           </div>
 
           <form onSubmit={runPrediction}>
-            <label className="field" style={{ marginBottom: '16px' }}>
+            <label className="field field--label">
               Simulation label
               <input
                 value={label}
@@ -317,7 +318,7 @@ export default function App() {
 
             <div className="input-grid">
               {Object.entries(input).map(([key, value]) => (
-                <label className="field" key={key}>
+                <label className="field field--mono" key={key}>
                   {key.toUpperCase()} {key === 't' ? '(seconds)' : '(metres)'}
                   <input
                     type="number"
@@ -331,19 +332,23 @@ export default function App() {
               ))}
             </div>
 
-            <button type="submit" disabled={loading || !health}>
+            <button
+              type="submit"
+              className="btn-primary"
+              disabled={loading || !health}
+            >
               {loading ? 'Running simulation...' : 'Run Real PINN Prediction'}
             </button>
           </form>
 
           {error && (
-            <p role="alert" style={{ color: '#f87171' }}>
+            <p role="alert" className="feedback-error">
               {error}
             </p>
           )}
 
           {saveMessage && (
-            <p role="status" style={{ color: '#4ade80' }}>
+            <p role="status" className="feedback-success">
               {saveMessage}
             </p>
           )}
@@ -383,6 +388,7 @@ export default function App() {
 
             <button
               type="button"
+              className="btn-secondary"
               onClick={loadHistory}
               disabled={historyLoading}
             >
@@ -391,7 +397,9 @@ export default function App() {
           </div>
 
           {history.length === 0 ? (
-            <p className="card-detail">No saved simulations yet. Run a prediction to create your first record.</p>
+            <div className="history-empty">
+              No saved simulations yet. Run a prediction to create your first record.
+            </div>
           ) : (
             <div>
               {history.map((run) => (
@@ -412,7 +420,7 @@ export default function App() {
 
                   <button
                     type="button"
-                    style={{ marginTop: 0 }}
+                    className="btn-secondary"
                     onClick={() => openRun(run.id)}
                   >
                     View
