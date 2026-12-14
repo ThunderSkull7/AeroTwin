@@ -1,50 +1,50 @@
 ---
 version: alpha
-name: AeroTwin Nordic Technical
-description: High-contrast Carbon Charcoal and Pale Mint engineering design system for the AeroTwin 3D Turbine Blade Thermal Digital Twin dashboard.
+name: AeroTwin Charcoal & Warm Sand
+description: Dark matte charcoal page background with Warm Sand (#D8CBB3) cards, crisp black card typography, and a dark 3D viewport for the AeroTwin 3D Turbine Blade Thermal Digital Twin dashboard.
 ---
 
 ## Overview
 
-AeroTwin uses a Nordic Technical aesthetic: calm, disciplined, data-first, and precision-engineered. Carbon Charcoal (`#181B1E`) provides a glare-free dark chassis so the 3D thermal heatmap and Plotly charts remain visually accurate, while Pale Mint (`#C8E6D3`) serves as a crisp, low-fatigue partner accent for primary actions, section kickers, top KPI card accents, secondary action text, mode pills, and key telemetry highlights.
+AeroTwin uses a Charcoal & Warm Sand aesthetic: a dark matte charcoal (`#141413`) page shell paired with Warm Sand (`#D8CBB3`) cards and crisp black (`#111110` / `#1E1E1C`) typography. The 3D Three.js viewport remains dark (`#141413`) inside its Warm Sand card so thermal heatmaps render accurately without glare.
 
 ## Colors
 
-Neutral dark surfaces isolate thermal colourmaps from ambient glare, while Pale Mint anchors primary actions and semantic pills communicate live, error, and placeholder states unambiguously.
+Matte charcoal frames the header, footer, and 3D viewport, while Warm Sand cards and lighter sand inputs (`#E3D9C6`) maximize legibility. Green is reserved strictly for the live connected status indicator when the backend is actively online.
 
 ```yaml
 colors:
-  primary: "#C8E6D3"
-  on-primary: "#111417"
-  primary-hover: "#D9F0E1"
-  secondary: "#8B969E"
+  primary: "#1E1E1C"
+  on-primary: "#D8CBB3"
+  primary-hover: "#2E2D29"
+  secondary: "#3D3A34"
   neutral:
-    page: "#111417"
-    chassis: "#181B1E"
-    elevated: "#202429"
-    viewport: "#13161A"
-    border-subtle: "#282D33"
-    border-strong: "#3A414A"
-    divider: "#22262C"
-    text-primary: "#F4F7F5"
-    text-secondary: "#9BA5AD"
-    text-muted: "#6E7780"
+    page: "#141413"
+    chassis: "#D8CBB3"
+    elevated: "#E3D9C6"
+    viewport: "#141413"
+    border-subtle: "#2E2D29"
+    border-strong: "#1E1E1C"
+    divider: "#BDB09A"
+    text-primary: "#111110"
+    text-secondary: "#3D3A34"
+    text-muted: "#A89F8D"
   semantic:
-    live-bg: "rgba(74, 222, 128, 0.12)"
-    live-text: "#4ADE80"
-    error-bg: "rgba(248, 113, 113, 0.12)"
-    error-text: "#F87171"
-    warning-bg: "rgba(250, 204, 21, 0.10)"
-    warning-text: "#FACC15"
+    live-bg: "rgba(21, 128, 61, 0.14)"
+    live-text: "#166534"
+    error-bg: "#FDE8E8"
+    error-text: "#991B1B"
+    warning-bg: "#EFE2C2"
+    warning-text: "#78350F"
   plot:
     bg: "transparent"
-    grid: "#252A30"
-    axis: "#9BA5AD"
+    grid: "rgba(30, 30, 28, 0.15)"
+    axis: "#1E1E1C"
 ```
 
 ## Typography
 
-UI text uses `Inter, system-ui, -apple-system, sans-serif`, while all numerical readouts, coordinates, temperatures, and `0–10 s` timestamps use `JetBrains Mono, ui-monospace, SFMono-Regular, monospace` with tabular numerals. Both text KPIs (such as `Offline`) and numeric KPIs (such as `0`) share the same `kpi-value` scale (`24px`, `700`).
+UI text uses `Inter, system-ui, -apple-system, sans-serif`, while all numerical readouts, coordinates, temperatures, and `0–10 s` timestamps use `JetBrains Mono, ui-monospace, SFMono-Regular, monospace` with tabular numerals.
 
 ```yaml
 typography:
@@ -111,7 +111,7 @@ spacing:
 
 ## Elevation & Depth
 
-Depth is communicated strictly via tonal surface stepping (`#111417` page → `#181B1E` card → `#202429` nested control) and crisp `1px` borders (`#282D33`), avoiding heavy drop shadows.
+Depth is communicated via clean tonal contrast (`#141413` matte charcoal page → `#D8CBB3` Warm Sand card → `#E3D9C6` lighter sand input) and crisp `1px` charcoal borders (`#1E1E1C`), without decorative shadows or green outlines.
 
 ## Shapes
 
@@ -187,6 +187,6 @@ components:
 
 ## Do's and Don'ts
 
-- **Do** reserve Pale Mint (`#C8E6D3`) for primary actions, active states, and key highlights; never tint the 3D viewport background with mint.
-- **Don't** render error states in green or success styling.
+- **Do** keep the 3D Three.js viewport dark (`#141413`) inside its Warm Sand card so thermal heatmaps remain sharp and glare-free.
+- **Don't** use green borders, green kickers, or green button accents—reserve green strictly for the live connected status indicator when the backend is online.
 - **Don't** use monospace fonts for plain English labels or titles—reserve monospace for numerical readouts, coordinates, and timestamps.

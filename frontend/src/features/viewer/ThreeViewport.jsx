@@ -4,9 +4,15 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
 import bladeMeshUrl from '../../../../data/meshes/turbine_blade.stl?url'
+import { TURBO_GRADIENT } from './colormap'
+import {
+  DEFAULT_TEMP_MAX_K,
+  DEFAULT_TEMP_MIN_K,
+  buildVertexColorBuffer,
+} from './temperatureMapping'
 import './ThreeViewport.css'
 
-const API_URL = 'http://localhost:8000'
+const API_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
 const BATCH_SIZE = 1000
 
 const BOUNDS = {
@@ -15,20 +21,8 @@ const BOUNDS = {
   z: [0, 0.02],
 }
 
-const TEMP_MIN = 300
-const TEMP_MAX = 1300
-
-function temperatureColor(value) {
-  const normalized = THREE.MathUtils.clamp(
-    (value - TEMP_MIN) / (TEMP_MAX - TEMP_MIN),
-    0,
-    1,
-  )
-
-  const color = new THREE.Color()
-  color.setHSL((1 - normalized) * 0.67, 0.95, 0.5)
-  return color
-}
+const TEMP_MIN = DEFAULT_TEMP_MIN_K
+const TEMP_MAX = DEFAULT_TEMP_MAX_K
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value))
@@ -82,6 +76,7 @@ export default function ThreeViewport({
   const defaultViewRef = useRef(null)
 
   const [status, setStatus] = useState('loading')
+  const [hasMesh, setHasMesh] = useState(false)
   const [message, setMessage] = useState('Loading turbine blade...')
   const [progress, setProgress] = useState(0)
   const [temperatureRange, setTemperatureRange] = useState(null)
@@ -111,7 +106,7 @@ export default function ThreeViewport({
     let material = null
 
     const scene = new THREE.Scene()
-    scene.background = new THREE.Color(0x13161A)
+    scene.background = new THREE.Color(0x14161A)
 
     const width = container.clientWidth || 1
     const height = container.clientHeight || 1
@@ -166,20 +161,20 @@ export default function ThreeViewport({
     async function loadAndPredict() {
       try {
         setStatus('loading')
+        setHasMesh(false)
         setProgress(0)
         setTemperatureRange(null)
         setMessage('Loading turbine blade geometry...')
 
         const loader = new STLLoader()
 
-        geometry = await new Promise((resolve, reject) => {
-          loader.load(
-            meshUrl,
-            resolve,
-            undefined,
-            reject,
-          )
-        })
+        try {
+          geometry = await new Promise((resolve, reject) => {
+            loader.load(meshUrl, resolve, undefined, reject)
+          })
+        } catch {
+          throw new Error('Failed to load turbine blade STL geometry.')
+        }
 
         if (disposed) return
 
@@ -193,83 +188,18 @@ export default function ThreeViewport({
           throw new Error('The STL file contains no vertices.')
         }
 
-        const originalPositions = new Float32Array(position.array)
-        const temperatures = new Float32Array(count)
-
-        setMessage(`Preparing ${count.toLocaleString()} mesh vertices...`)
-
-        const coordinates = []
-
-        for (let i = 0; i < count; i++) {
-          coordinates.push({
-            x: clamp(originalPositions[i * 3], ...BOUNDS.x),
-            y: clamp(originalPositions[i * 3 + 1], ...BOUNDS.y),
-            z: clamp(originalPositions[i * 3 + 2], ...BOUNDS.z),
-            t: clamp(Number(timeSeconds), 0, 10),
-          })
-        }
-
-        const totalBatches = Math.ceil(count / BATCH_SIZE)
-
-        let completed = 0
-        let minimum = Infinity
-        let maximum = -Infinity
-
-        for (let start = 0; start < count; start += BATCH_SIZE) {
-          if (disposed) return
-
-          const batch = coordinates.slice(start, start + BATCH_SIZE)
-
-          setMessage(
-            `Calculating temperatures: batch ${Math.floor(start / BATCH_SIZE) + 1} of ${totalBatches}`,
-          )
-
-          const values = await predictBatch(
-            batch,
-            abortController.signal,
-          )
-
-          for (let j = 0; j < values.length; j++) {
-            const temperature = values[j]
-            temperatures[start + j] = temperature
-            minimum = Math.min(minimum, temperature)
-            maximum = Math.max(maximum, temperature)
-          }
-
-          completed += values.length
-          setProgress(Math.round((completed / count) * 100))
-        }
-
-        if (disposed) return
-
-        const colors = new Float32Array(count * 3)
-
-        for (let i = 0; i < count; i++) {
-          const color = temperatureColor(temperatures[i])
-          colors[i * 3] = color.r
-          colors[i * 3 + 1] = color.g
-          colors[i * 3 + 2] = color.b
-        }
-
-        geometry.setAttribute(
-          'color',
-          new THREE.BufferAttribute(colors, 3),
-        )
-
         const center = new THREE.Vector3()
         const size = new THREE.Vector3()
-
         geometry.boundingBox.getCenter(center)
         geometry.boundingBox.getSize(size)
 
         material = new THREE.MeshStandardMaterial({
-          vertexColors: true,
+          color: 0x94a3b8,
           roughness: 0.42,
           metalness: 0.15,
         })
 
         mesh = new THREE.Mesh(geometry, material)
-
         // Center only the displayed mesh. Predictions use original coordinates.
         mesh.position.sub(center)
         scene.add(mesh)
@@ -295,12 +225,67 @@ export default function ThreeViewport({
           position: camera.position.clone(),
           target: controls.target.clone(),
         }
+        setHasMesh(true)
 
-        setTemperatureRange({
-          min: minimum,
-          max: maximum,
-        })
+        const originalPositions = new Float32Array(position.array)
+        const temperatures = new Float32Array(count)
 
+        setMessage(`Preparing ${count.toLocaleString()} mesh vertices...`)
+
+        const coordinates = []
+
+        for (let i = 0; i < count; i++) {
+          coordinates.push({
+            x: clamp(originalPositions[i * 3], ...BOUNDS.x),
+            y: clamp(originalPositions[i * 3 + 1], ...BOUNDS.y),
+            z: clamp(originalPositions[i * 3 + 2], ...BOUNDS.z),
+            t: clamp(Number(timeSeconds), 0, 10),
+          })
+        }
+
+        const totalBatches = Math.ceil(count / BATCH_SIZE)
+        let completed = 0
+
+        for (let start = 0; start < count; start += BATCH_SIZE) {
+          if (disposed) return
+
+          const batch = coordinates.slice(start, start + BATCH_SIZE)
+
+          setMessage(
+            `Calculating temperatures: batch ${Math.floor(start / BATCH_SIZE) + 1} of ${totalBatches}`,
+          )
+
+          const values = await predictBatch(
+            batch,
+            abortController.signal,
+          )
+
+          for (let j = 0; j < values.length; j++) {
+            temperatures[start + j] = values[j]
+          }
+
+          completed += values.length
+          setProgress(Math.round((completed / count) * 100))
+        }
+
+        if (disposed) return
+
+        const { colors, min, max } = buildVertexColorBuffer(
+          temperatures,
+          count,
+          TEMP_MIN,
+          TEMP_MAX,
+        )
+
+        geometry.setAttribute(
+          'color',
+          new THREE.BufferAttribute(colors, 3),
+        )
+        material.color.setHex(0xffffff)
+        material.vertexColors = true
+        material.needsUpdate = true
+
+        setTemperatureRange({ min, max })
         setProgress(100)
         setStatus('ready')
         setMessage(
@@ -312,7 +297,12 @@ export default function ThreeViewport({
         console.error('AeroTwin visualization error:', error)
 
         setStatus('error')
-        setMessage(error.message || 'Failed to generate temperature map.')
+        const detail = error.message || 'Failed to generate temperature map.'
+        setMessage(
+          mesh
+            ? `Prediction service unavailable (${detail}). Showing neutral blade mesh.`
+            : detail,
+        )
       }
     }
 
@@ -354,12 +344,12 @@ export default function ThreeViewport({
         type="button"
         className="three-viewport-reset"
         onClick={handleResetCamera}
-        disabled={status !== 'ready'}
+        disabled={!hasMesh}
       >
         Reset view
       </button>
 
-      {status === 'error' && (
+      {status === 'error' && !hasMesh && (
         <div className="three-viewport-empty" aria-hidden="true">
           <span className="three-viewport-empty-kicker">VIEWPORT STANDBY</span>
           <p className="three-viewport-empty-title">3D Thermal Field Unavailable</p>
@@ -388,7 +378,10 @@ export default function ThreeViewport({
       {status === 'ready' && (
         <div className="temperature-legend">
           <div className="legend-heading">Temperature distribution</div>
-          <div className="legend-gradient" />
+          <div
+            className="legend-gradient"
+            style={{ background: TURBO_GRADIENT }}
+          />
           <div className="legend-values">
             <span>{TEMP_MIN} K</span>
             <span>{TEMP_MAX} K</span>
