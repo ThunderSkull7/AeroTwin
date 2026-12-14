@@ -1,0 +1,125 @@
+{
+  "schema_version": "1.0",
+  "mesh_asset": "data/meshes/turbine_blade.stl",
+  "mesh_sha256": "B6196C07D064D0CAAE107F3A10A25EF86EAB5824EC5D18512441941924543459",
+  "valid_triangles_used": 4716,
+  "degenerate_triangles_excluded": 4,
+  "seed": 42,
+  "time_bounds_s": [
+    0.0,
+    10.0
+  ],
+  "bbox_min_m": [
+    -0.067045,
+    -0.000997,
+    0.0
+  ],
+  "bbox_max_m": [
+    0.001,
+    0.038,
+    0.02
+  ],
+  "bc_mask_legend": {
+    "0": "airfoil",
+    "1": "root",
+    "2": "tip"
+  },
+  "bc_region_counts": {
+    "airfoil": 1680,
+    "root": 360,
+    "tip": 360
+  },
+  "ic_composition": {
+    "interior": 1280,
+    "boundary": 320
+  },
+  "summary": {
+    "X_int": {
+      "count": 8000,
+      "min": [
+        -0.067038,
+        -0.000957,
+        1e-06,
+        0.000972
+      ],
+      "max": [
+        0.000872,
+        0.037871,
+        0.019995,
+        9.9989
+      ],
+      "time_quantiles_s": {
+        "min": 0.000972,
+        "q25": 2.50047,
+        "median": 5.000508,
+        "q75": 7.499834,
+        "max": 9.9989
+      },
+      "time_histogram_bins_2s": [
+        1600,
+        1600,
+        1600,
+        1600,
+        1600
+      ]
+    },
+    "X_bc": {
+      "count": 2400,
+      "min": [
+        -0.067045,
+        -0.000997,
+        0.0,
+        0.00094
+      ],
+      "max": [
+        0.000998,
+        0.037999,
+        0.02,
+        9.99739
+      ],
+      "time_quantiles_s": {
+        "min": 0.00094,
+        "q25": 2.50113,
+        "median": 4.999922,
+        "q75": 7.499133,
+        "max": 9.99739
+      },
+      "time_histogram_bins_2s": [
+        480,
+        480,
+        480,
+        480,
+        480
+      ]
+    },
+    "X_ic": {
+      "count": 1600,
+      "min": [
+        -0.06704,
+        -0.000963,
+        0.0,
+        0.0
+      ],
+      "max": [
+        0.000847,
+        0.037856,
+        0.02,
+        0.0
+      ],
+      "time_quantiles_s": {
+        "min": 0.0,
+        "q25": 0.0,
+        "median": 0.0,
+        "q75": 0.0,
+        "max": 0.0
+      },
+      "time_histogram_bins_2s": [
+        1600,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  }
+}
