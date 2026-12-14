@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import './App.css'
 import ThreeViewport from '../features/viewer/ThreeViewport'
+import { TURBO_GRADIENT } from '../features/viewer/colormap'
 import './App.css'
 
 const VIEWER_STATUS_LABELS = {
@@ -288,7 +289,10 @@ export default function App() {
               </div>
               {!health && <span className="tag warning">Default Range</span>}
             </div>
-            <div className="legend-bar" />
+            <div
+              className="legend-bar"
+              style={{ background: TURBO_GRADIENT }}
+            />
             <div className="legend-ticks">
               <span>Min: 300 K</span>
               <span>Max: 1300 K</span>
