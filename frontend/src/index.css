@@ -1,37 +1,57 @@
 :root {
-  --bg: #DCDAD3;
-  --surface: #F3F1EA;
-  --surface-2: #CFCDC5;
-  --border: #C6C4BC;
-  --viewport: #14161A;
-  --text: #282B2D;
-  --muted: #74736E;
-  --accent: #C29A6B;
-  --accent-text: #7A5831;
-  --accent-2: #75838A;
-  --success: #15803D;
-  --warning: #B45309;
-  --danger: #B91C1C;
+  --color-bg: #E9E3DC;
+  --color-surface: #F7F4EF;
+  --color-surface-2: #DDD5CC;
+  --color-border: #CFC6BC;
+  --color-dark: #302D2A;
+  --color-accent: #BD8065;
+  --color-accent-text: #8A4E36;
+  --color-btn-primary: #96543A;
+  --color-on-primary: #FFFFFF;
+  --color-muted: #82776D;
+  --color-muted-text: #635950;
+  --color-dark-muted: #C7BEB4;
 
-  --accent-tint: rgba(194, 154, 107, 0.18);
-  --accent-border: var(--accent);
+  --color-success: #15803D;
+  --color-warning: #B45309;
+  --color-error: #B91C1C;
+
+  --bg: var(--color-bg);
+  --surface: var(--color-surface);
+  --surface-2: var(--color-surface-2);
+  --border: var(--color-border);
+  --viewport: var(--color-dark);
+  --text: var(--color-dark);
+  --muted: var(--color-muted-text);
+  --accent: var(--color-accent);
+  --accent-text: var(--color-accent-text);
+  --accent-2: var(--color-muted);
+  --success: var(--color-success);
+  --warning: var(--color-warning);
+  --danger: var(--color-error);
+
+  --accent-tint: rgba(189, 128, 101, 0.14);
+  --accent-border: var(--color-accent);
   --success-tint: rgba(21, 128, 61, 0.10);
   --success-border: rgba(21, 128, 61, 0.35);
   --danger-tint: rgba(185, 28, 28, 0.10);
   --danger-border: rgba(185, 28, 28, 0.35);
   --warning-tint: rgba(180, 83, 9, 0.10);
   --warning-border: rgba(180, 83, 9, 0.35);
-  --card-shadow: 0 1px 2px rgba(16, 17, 19, 0.06);
+  --card-shadow: 0 1px 2px rgba(48, 45, 42, 0.06);
 
-  --viewport-border: #2D3137;
-  --viewport-text: #ECEDEF;
-  --viewport-muted: #8E9399;
-  --viewport-surface: #17191C;
-  --viewport-surface-2: #1F2226;
+  --viewport-border: var(--color-dark);
+  --viewport-text: var(--color-surface);
+  --viewport-muted: var(--color-dark-muted);
+  --viewport-surface: #3B3734;
+  --viewport-surface-2: #46413D;
+  --viewport-error-text: #FCA5A5;
+  --viewport-error-bg: rgba(185, 28, 28, 0.22);
+  --viewport-error-border: rgba(248, 113, 113, 0.45);
 
   --plot-bg: transparent;
-  --plot-grid: var(--border);
-  --plot-axis: var(--muted);
+  --plot-grid: var(--color-border);
+  --plot-axis: var(--color-muted-text);
 
   --font-sans: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;

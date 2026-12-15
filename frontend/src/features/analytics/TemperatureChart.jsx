@@ -61,10 +61,10 @@ export default function TemperatureChart({
         plotlyModuleRef.current = Plotly
 
         const computed = getComputedStyle(document.documentElement)
-        const textColor = computed.getPropertyValue('--text').trim() || '#282B2D'
-        const mutedColor = computed.getPropertyValue('--muted').trim() || '#74736E'
-        const borderColor = computed.getPropertyValue('--border').trim() || '#C6C4BC'
-        const accentColor = computed.getPropertyValue('--accent-text').trim() || '#7A5831'
+        const textColor = computed.getPropertyValue('--color-dark').trim() || '#302D2A'
+        const mutedColor = computed.getPropertyValue('--color-muted-text').trim() || '#635950'
+        const borderColor = computed.getPropertyValue('--color-border').trim() || '#CFC6BC'
+        const accentColor = computed.getPropertyValue('--color-accent').trim() || '#BD8065'
 
         const xValues = prepared.points.map((pt) => pt.x)
         const yValues = prepared.points.map((pt) => pt.y)

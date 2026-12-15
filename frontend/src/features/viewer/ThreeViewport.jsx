@@ -106,7 +106,7 @@ export default function ThreeViewport({
     let material = null
 
     const scene = new THREE.Scene()
-    scene.background = new THREE.Color(0x14161A)
+    scene.background = new THREE.Color(0x302D2A)
 
     const width = container.clientWidth || 1
     const height = container.clientHeight || 1
