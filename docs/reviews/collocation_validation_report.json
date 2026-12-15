@@ -1,0 +1,66 @@
+{
+  "npz_path": "data/collocation/sample_collocation.npz",
+  "mesh_path": "data/meshes/turbine_blade.stl",
+  "n_interior": 8000,
+  "n_boundary": 2400,
+  "n_initial": 1600,
+  "interior_inside_count": 8000,
+  "interior_inside_pct": 100.0,
+  "interior_min_surface_dist_m": 2.532655229198677e-07,
+  "bc_region_counts": {
+    "airfoil": 1680,
+    "root": 360,
+    "tip": 360
+  },
+  "bc_max_surface_dist_m": 3.740118125363683e-09,
+  "bc_mean_surface_dist_m": 3.5082403918435555e-10,
+  "bc_max_normal_unit_err": 5.960464477539063e-08,
+  "ic_max_abs_t_s": 0.0,
+  "ic_max_abs_t_hat_err": 0.0,
+  "ic_interior_inside_pct": 100.0,
+  "ic_boundary_max_dist_m": 3.1556157554694404e-09,
+  "span_slices_covered_int": 10,
+  "span_slices_covered_bc": 10,
+  "time_bins_1s_int": [
+    799,
+    801,
+    800,
+    800,
+    800,
+    800,
+    800,
+    800,
+    800,
+    800
+  ],
+  "time_bins_1s_bc": [
+    240,
+    240,
+    240,
+    240,
+    240,
+    240,
+    240,
+    240,
+    240,
+    240
+  ],
+  "non_finite_counts": {
+    "X_int": 0,
+    "X_bc": 0,
+    "X_ic": 0,
+    "X_int_hat": 0,
+    "X_bc_hat": 0,
+    "X_ic_hat": 0,
+    "bc_normals": 0
+  },
+  "duplicate_row_counts": {
+    "X_int": 0,
+    "X_bc": 0,
+    "X_ic": 0,
+    "X_int_hat": 0,
+    "X_bc_hat": 0,
+    "X_ic_hat": 0
+  },
+  "all_passed": true
+}
