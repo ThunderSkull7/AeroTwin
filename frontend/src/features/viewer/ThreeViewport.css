@@ -110,9 +110,9 @@
 }
 
 .three-viewport-overlay--error {
-  color: #FCA5A5;
-  background: rgba(185, 28, 28, 0.22);
-  border-color: rgba(248, 113, 113, 0.45);
+  color: var(--viewport-error-text);
+  background: var(--viewport-error-bg);
+  border-color: var(--viewport-error-border);
 }
 
 .temperature-progress {
