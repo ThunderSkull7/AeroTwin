@@ -1,9 +1,26 @@
 
-import { useCallback, useEffect, useState } from 'react'
-import './App.css'
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
+import ModelStatusPanel from '../features/analytics/ModelStatusPanel'
+import TemperatureChart from '../features/analytics/TemperatureChart'
+import { DEFAULT_CHART_CONFIG } from '../features/analytics/chartData.js'
+import {
+  MOCK_TEMPERATURE_EMPTY,
+  MOCK_TEMPERATURE_NORMAL,
+  MOCK_TEMPERATURE_PARTIAL_INVALID,
+} from '../features/analytics/mockTemperatureChartData.js'
 import ThreeViewport from '../features/viewer/ThreeViewport'
 import { TURBO_GRADIENT } from '../features/viewer/colormap'
 import './App.css'
+
+const AnalyticsDevSwitcher = import.meta.env.DEV
+  ? lazy(() => import('../features/analytics/AnalyticsDevSwitcher'))
+  : null
+
+const MOCK_DATASETS = {
+  normal: MOCK_TEMPERATURE_NORMAL,
+  empty: MOCK_TEMPERATURE_EMPTY,
+  partial: MOCK_TEMPERATURE_PARTIAL_INVALID,
+}
 
 const VIEWER_STATUS_LABELS = {
   loading: 'Loading mesh',
@@ -27,6 +44,8 @@ export default function App() {
   const [prediction, setPrediction] = useState(null)
   const [history, setHistory] = useState([])
   const [selectedRun, setSelectedRun] = useState(null)
+  const [devStatus, setDevStatus] = useState('waiting')
+  const [devDatasetKey, setDevDatasetKey] = useState('empty')
   const [loading, setLoading] = useState(false)
   const [historyLoading, setHistoryLoading] = useState(false)
   const [error, setError] = useState('')
@@ -299,6 +318,41 @@ export default function App() {
             </div>
           </section>
         </aside>
+
+        <section className="analytics-section" aria-label="Analytics">
+          {import.meta.env.DEV && AnalyticsDevSwitcher && (
+            <Suspense fallback={null}>
+              <AnalyticsDevSwitcher
+                status={devStatus}
+                onStatusChange={setDevStatus}
+                datasetKey={devDatasetKey}
+                onDatasetChange={setDevDatasetKey}
+              />
+            </Suspense>
+          )}
+          <div className="analytics-row">
+            <ModelStatusPanel
+              status={import.meta.env.DEV ? devStatus : 'waiting'}
+              dataSource={
+                import.meta.env.DEV && devDatasetKey !== 'empty'
+                  ? 'mock'
+                  : undefined
+              }
+            />
+            <TemperatureChart
+              data={
+                import.meta.env.DEV ? MOCK_DATASETS[devDatasetKey] : null
+              }
+              config={DEFAULT_CHART_CONFIG}
+              status={import.meta.env.DEV ? devStatus : 'waiting'}
+              dataSourceLabel={
+                import.meta.env.DEV && devDatasetKey !== 'empty'
+                  ? 'Mock data — not a PINN prediction'
+                  : undefined
+              }
+            />
+          </div>
+        </section>
 
         <section className="panel">
           <div className="panel-heading">
