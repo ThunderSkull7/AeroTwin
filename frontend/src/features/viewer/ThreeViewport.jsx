@@ -9,6 +9,7 @@ import {
   DEFAULT_TEMP_MAX_K,
   DEFAULT_TEMP_MIN_K,
   buildVertexColorBuffer,
+  getViewerUnavailableMessage,
 } from './temperatureMapping'
 import './ThreeViewport.css'
 
@@ -69,6 +70,7 @@ export default function ThreeViewport({
   meshUrl = bladeMeshUrl,
   timeSeconds = 5,
   refreshKey = 0,
+  onTemperatureRangeChange,
 }) {
   const containerRef = useRef(null)
   const cameraRef = useRef(null)
@@ -270,6 +272,18 @@ export default function ThreeViewport({
 
         if (disposed) return
 
+        const resetToNeutral = () => {
+          if (geometry?.getAttribute('color')) {
+            geometry.deleteAttribute('color')
+          }
+          if (material) {
+            material.color.setHex(0x94a3b8)
+            material.vertexColors = false
+            material.needsUpdate = true
+          }
+          setTemperatureRange(null)
+        }
+
         const { colors, min, max } = buildVertexColorBuffer(
           temperatures,
           count,
@@ -286,6 +300,7 @@ export default function ThreeViewport({
         material.needsUpdate = true
 
         setTemperatureRange({ min, max })
+        onTemperatureRangeChange?.({ min, max })
         setProgress(100)
         setStatus('ready')
         setMessage(
@@ -296,13 +311,19 @@ export default function ThreeViewport({
 
         console.error('AeroTwin visualization error:', error)
 
+        if (geometry?.getAttribute('color')) {
+          geometry.deleteAttribute('color')
+        }
+        if (material) {
+          material.color.setHex(0x94a3b8)
+          material.vertexColors = false
+          material.needsUpdate = true
+        }
+        setTemperatureRange(null)
+        onTemperatureRangeChange?.(null)
         setStatus('error')
         const detail = error.message || 'Failed to generate temperature map.'
-        setMessage(
-          mesh
-            ? `Prediction service unavailable (${detail}). Showing neutral blade mesh.`
-            : detail,
-        )
+        setMessage(getViewerUnavailableMessage(detail, Boolean(mesh)))
       }
     }
 

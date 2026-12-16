@@ -10,6 +10,7 @@ import {
 } from '../features/analytics/mockTemperatureChartData.js'
 import ThreeViewport from '../features/viewer/ThreeViewport'
 import { TURBO_GRADIENT } from '../features/viewer/colormap'
+import { getLegendDisplayState } from '../features/viewer/temperatureMapping.js'
 import './App.css'
 
 const AnalyticsDevSwitcher = import.meta.env.DEV
@@ -46,6 +47,8 @@ export default function App() {
   const [selectedRun, setSelectedRun] = useState(null)
   const [devStatus, setDevStatus] = useState('waiting')
   const [devDatasetKey, setDevDatasetKey] = useState('empty')
+  const [viewerTemperatureRange, setViewerTemperatureRange] = useState(null)
+  const legendState = getLegendDisplayState(viewerTemperatureRange)
   const [loading, setLoading] = useState(false)
   const [historyLoading, setHistoryLoading] = useState(false)
   const [error, setError] = useState('')
@@ -267,6 +270,7 @@ export default function App() {
           <ThreeViewport
             timeSeconds={Number(input.t)}
             refreshKey={mappingKey}
+            onTemperatureRangeChange={setViewerTemperatureRange}
           />
         </section>
 
@@ -306,16 +310,24 @@ export default function App() {
                 <span className="eyebrow">TEMPERATURE LEGEND</span>
                 <h2>Temperature Range</h2>
               </div>
-              {!health && <span className="tag warning">Default Range</span>}
+              {!legendState.available && (
+                <span className="tag warning">Unavailable</span>
+              )}
             </div>
             <div
               className="legend-bar"
               style={{ background: TURBO_GRADIENT }}
             />
-            <div className="legend-ticks">
-              <span>Min: 300 K</span>
-              <span>Max: 1300 K</span>
-            </div>
+            {legendState.available ? (
+              <div className="legend-ticks">
+                <span>{legendState.minText}</span>
+                <span>{legendState.maxText}</span>
+              </div>
+            ) : (
+              <div className="legend-ticks">
+                <span>{legendState.label}</span>
+              </div>
+            )}
           </section>
         </aside>
 
