@@ -1,108 +1,431 @@
-"""Week 1: Mathematical Modeling — 3D Heat Equation PDE & Basic PyTorch Network.
+"""
+Training Pipelines for AeroTwin (Week 1 Pure PyTorch + Week 2 DeepXDE PINN).
 
-Governing 3D Transient Turbine Blade Surface Heat Equation:
-    dT/dt - alpha_eff * Laplacian_surf(T) + gamma(s) * (T - T_aw(x, y, z, BR)) = 0
-    with thin-shell normal-flux condition: n . grad(T) = 0
-    and initial condition: T(x, y, z, 0, BR) = T_0 = 650.0 K.
-
-Also defines:
-    - `is_blind_audit_zone(z, s_signed)`: spatial holdout mask where NO training data
-      is provided so Mid-Project Review can prove PDE compliance in zero-data areas.
-    - `Week1HeatMLP`: basic PyTorch MLP predicting T(x, y, z, t, BR) without physics loss.
+Implements:
+- Dataset loading & train/validation splitting.
+- Week 1 Baseline Training: Pure PyTorch forward pass, MSE data loss, Adam optimizer.
+- Week 2 PINN Training: DeepXDE GeometryXTime collocation sampling (thousands of
+  points), PointSetBC data loss, PyTorch autograd 3D heat-equation residual loss,
+  configurable weighted Total Loss = data_weight * Data Loss + physics_weight * Physics Loss,
+  validation evaluation, and checkpoint persistence.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Dict, Tuple
+import os
+from dataclasses import asdict, dataclass
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
+import pandas as pd
 import torch
 import torch.nn as nn
+from torch.utils.data import DataLoader, TensorDataset
+
+os.environ.setdefault("DDE_BACKEND", "pytorch")
+import deepxde as dde  # noqa: E402
+
+from models.pinn_model import (  # noqa: E402
+    AeroTwinPINN,
+    BasicHeatNN,
+    save_model_checkpoint,
+)
+from physics.heat_equation import (  # noqa: E402
+    PhysicsConfig,
+    make_deepxde_pde,
+)
 
 
-@dataclass(frozen=True)
-class HeatEquationParams:
-    alpha_eff_m2_s: float = 1.2e-5
-    gamma_base_s_inv: float = 0.38
-    t_initial_k: float = 650.0
-    t_coolant_k: float = 620.0
-    t_gas_base_k: float = 1150.0
+@dataclass
+class TrainingConfig:
+    """Configurable hyperparameters for Week 1 & Week 2 training."""
+
+    # Data & split
+    validation_fraction: float = 0.2
+    random_seed: int = 42
+
+    # Week 1 (Basic PyTorch)
+    week1_epochs: int = 300
+    week1_batch_size: int = 128
+    week1_lr: float = 1e-3
+    week1_hidden_layers: Tuple[int, ...] = (64, 64, 64)
+
+    # Week 2 (DeepXDE + PyTorch PINN)
+    week2_iterations: int = 2000
+    week2_lr: float = 1e-3
+    week2_hidden_layers: Tuple[int, ...] = (64, 64, 64, 64)
+    num_collocation_domain: int = 4000
+    num_collocation_boundary: int = 500
+    num_collocation_initial: int = 500
+    display_every: int = 200
+
+    # Configurable weighted loss: Total Loss = data_weight * Data Loss + physics_weight * Physics Loss
+    data_loss_weight: float = 1.0
+    physics_loss_weight: float = 1.0
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
 
 
-def is_blind_audit_zone(z: np.ndarray, s_signed: np.ndarray) -> np.ndarray:
-    """Boolean mask selecting the upper-span blind region withheld from supervised training.
-
-    Region: Upper 45% span of the turbine blade (z > 0.065 m, covering tip & cooling hole #3).
-    Zero labeled temperature measurements are provided here during training; only physics
-    collocation points enforce the heat equation in this uninstrumented region.
+def load_dataset_splits(
+    csv_path: str,
+    validation_fraction: float = 0.2,
+    seed: int = 42,
+) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, pd.DataFrame]:
     """
-    return z > 0.065
+    Load temperature dataset CSV and split deterministically into train/validation arrays.
+
+    Returns:
+        X_train (N_train, 4), T_train (N_train, 1),
+        X_val (N_val, 4), T_val (N_val, 1),
+        full DataFrame
+    """
+    df = pd.read_csv(csv_path)
+    required_cols = ["x", "y", "z", "t", "temperature"]
+    missing = [col for col in required_cols if col not in df.columns]
+    if missing:
+        raise ValueError(f"Dataset '{csv_path}' is missing required columns: {missing}")
+
+    features = df[["x", "y", "z", "t"]].to_numpy(dtype=np.float32)
+    targets = df[["temperature"]].to_numpy(dtype=np.float32)
+
+    num_samples = len(df)
+    rng = np.random.default_rng(seed)
+    indices = rng.permutation(num_samples)
+
+    val_count = max(1, int(round(num_samples * validation_fraction)))
+    val_idx = indices[:val_count]
+    train_idx = indices[val_count:]
+
+    return (
+        features[train_idx],
+        targets[train_idx],
+        features[val_idx],
+        targets[val_idx],
+        df,
+    )
 
 
-class Week1HeatMLP(nn.Module):
-    """Week 1 Basic PyTorch Network: predicts T_K from (x, y, z, t, BR)."""
+def _evaluate_mse_rmse(
+    model: nn.Module,
+    x_np: np.ndarray,
+    t_np: np.ndarray,
+    device: torch.device,
+) -> Tuple[float, float]:
+    """Evaluate MSE [K^2] and RMSE [K] without gradient tracking."""
+    model.eval()
+    with torch.no_grad():
+        x_tensor = torch.tensor(x_np, dtype=torch.float32, device=device)
+        t_tensor = torch.tensor(t_np, dtype=torch.float32, device=device)
+        preds = model(x_tensor)
+        mse = float(torch.mean((preds - t_tensor) ** 2).item())
+        rmse = float(np.sqrt(mse))
+    return mse, rmse
+
+
+def train_week1_baseline(
+    data_csv_path: str,
+    checkpoint_path: str,
+    physics_config: Optional[PhysicsConfig] = None,
+    train_config: Optional[TrainingConfig] = None,
+) -> Dict[str, Any]:
+    """
+    Phase 1 (Week 1): Train basic PyTorch neural network on temperature data.
+    """
+    cfg = physics_config or PhysicsConfig()
+    tcfg = train_config or TrainingConfig()
+    torch.manual_seed(tcfg.random_seed)
+    np.random.seed(tcfg.random_seed)
+
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    X_train, T_train, X_val, T_val, df = load_dataset_splits(
+        data_csv_path,
+        validation_fraction=tcfg.validation_fraction,
+        seed=tcfg.random_seed,
+    )
+
+    t_mean = float(np.mean(T_train))
+    t_std = float(max(np.std(T_train), 1.0))
+
+    model = BasicHeatNN(
+        bounds=cfg.bounds,
+        hidden_layers=list(tcfg.week1_hidden_layers),
+        input_dim=4,
+        output_offset=t_mean,
+        output_scale=t_std,
+    ).to(device)
+
+    train_loader = DataLoader(
+        TensorDataset(
+            torch.tensor(X_train, dtype=torch.float32),
+            torch.tensor(T_train, dtype=torch.float32),
+        ),
+        batch_size=tcfg.week1_batch_size,
+        shuffle=True,
+    )
+
+    optimizer = torch.optim.Adam(model.parameters(), lr=tcfg.week1_lr)
+    criterion = nn.MSELoss()
+
+    history: Dict[str, List[float]] = {
+        "epoch": [],
+        "train_data_loss": [],
+        "val_data_loss": [],
+        "val_rmse_k": [],
+    }
+
+    print(f"[Week 1] Training BasicHeatNN on {len(X_train)} samples (val={len(X_val)}) on {device}...")
+    for epoch in range(1, tcfg.week1_epochs + 1):
+        model.train()
+        batch_losses: List[float] = []
+        for batch_x, batch_t in train_loader:
+            batch_x = batch_x.to(device)
+            batch_t = batch_t.to(device)
+
+            optimizer.zero_grad()
+            pred_t = model(batch_x)
+            loss = criterion(pred_t, batch_t)
+            loss.backward()
+            optimizer.step()
+            batch_losses.append(float(loss.item()))
+
+        train_mse = float(np.mean(batch_losses))
+        val_mse, val_rmse = _evaluate_mse_rmse(model, X_val, T_val, device)
+
+        history["epoch"].append(epoch)
+        history["train_data_loss"].append(train_mse)
+        history["val_data_loss"].append(val_mse)
+        history["val_rmse_k"].append(val_rmse)
+
+        if epoch == 1 or epoch % max(1, tcfg.week1_epochs // 5) == 0 or epoch == tcfg.week1_epochs:
+            print(
+                f"  Epoch {epoch:4d}/{tcfg.week1_epochs} | "
+                f"Train MSE: {train_mse:10.4f} K^2 | "
+                f"Val MSE: {val_mse:10.4f} K^2 | Val RMSE: {val_rmse:7.3f} K"
+            )
+
+    metadata = {
+        "phase": "Week 1 - BasicHeatNN (Pure PyTorch)",
+        "data_source_column": str(df["data_source"].iloc[0]) if "data_source" in df.columns else "unknown",
+        "training_config": tcfg.to_dict(),
+        "final_val_rmse_k": history["val_rmse_k"][-1],
+    }
+    save_model_checkpoint(
+        checkpoint_path=checkpoint_path,
+        model=model,
+        physics_config=cfg,
+        model_type="BasicHeatNN",
+        training_metadata=metadata,
+    )
+    print(f"[Week 1] Checkpoint saved to: {checkpoint_path}")
+
+    return {
+        "model": model,
+        "physics_config": cfg,
+        "history": history,
+        "checkpoint_path": checkpoint_path,
+        "val_inputs": X_val,
+        "val_targets": T_val,
+    }
+
+
+class _ValidationTrackerCallback(dde.callbacks.Callback):
+    """DeepXDE callback to track held-out validation MSE/RMSE alongside PDE residuals."""
 
     def __init__(
         self,
-        input_min: Tuple[float, float, float, float, float],
-        input_max: Tuple[float, float, float, float, float],
-        t_ref_min_k: float = 600.0,
-        t_ref_max_k: float = 1220.0,
-        hidden_width: int = 128,
-        num_layers: int = 4,
+        val_inputs: np.ndarray,
+        val_targets: np.ndarray,
+        display_every: int,
     ) -> None:
         super().__init__()
-        self.register_buffer("in_min", torch.tensor(input_min, dtype=torch.float32))
-        self.register_buffer("in_max", torch.tensor(input_max, dtype=torch.float32))
-        self.register_buffer("t_ref_min", torch.tensor(t_ref_min_k, dtype=torch.float32))
-        self.register_buffer("t_ref_max", torch.tensor(t_ref_max_k, dtype=torch.float32))
+        self.val_inputs = val_inputs
+        self.val_targets = val_targets
+        self.display_every = display_every
+        self.steps: List[int] = []
+        self.val_mse: List[float] = []
+        self.val_rmse: List[float] = []
 
-        layers = [nn.Linear(5, hidden_width), nn.Tanh()]
-        for _ in range(num_layers - 1):
-            layers.extend([nn.Linear(hidden_width, hidden_width), nn.Tanh()])
-        layers.append(nn.Linear(hidden_width, 2))  # [T_norm, eta_logit]
-        self.net = nn.Sequential(*layers)
+    def _record(self) -> None:
+        step = int(self.model.train_state.step)
+        net = self.model.net
+        device = next(net.parameters()).device
+        mse, rmse = _evaluate_mse_rmse(net, self.val_inputs, self.val_targets, device)
+        self.steps.append(step)
+        self.val_mse.append(mse)
+        self.val_rmse.append(rmse)
 
-    def normalize_inputs(self, coords_t_br: torch.Tensor) -> torch.Tensor:
-        span = torch.clamp(self.in_max - self.in_min, min=1e-8)
-        return 2.0 * (coords_t_br - self.in_min) / span - 1.0
+    def on_train_begin(self) -> None:
+        self._record()
 
-    def forward(self, coords_t_br: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
-        x_norm = self.normalize_inputs(coords_t_br)
-        out = self.net(x_norm)
-        t_k = self.t_ref_min + out[:, 0:1] * (self.t_ref_max - self.t_ref_min)
-        eta = torch.sigmoid(out[:, 1:2])
-        return t_k, eta
+    def on_epoch_end(self) -> None:
+        step = int(self.model.train_state.step)
+        if step > 0 and step % self.display_every == 0:
+            self._record()
+
+    def on_train_end(self) -> None:
+        step = int(self.model.train_state.step)
+        if not self.steps or self.steps[-1] != step:
+            self._record()
 
 
-def save_week1_checkpoint(model: Week1HeatMLP, path: str, metadata: Dict) -> None:
-    torch.save(
-        {
-            "state_dict": model.state_dict(),
-            "model_config": {
-                "input_min": model.in_min.cpu().tolist(),
-                "input_max": model.in_max.cpu().tolist(),
-                "t_ref_min_k": float(model.t_ref_min.cpu().item()),
-                "t_ref_max_k": float(model.t_ref_max.cpu().item()),
-            },
-            "metadata": metadata,
-        },
-        path,
+def train_week2_pinn(
+    data_csv_path: str,
+    checkpoint_path: str,
+    physics_config: Optional[PhysicsConfig] = None,
+    train_config: Optional[TrainingConfig] = None,
+) -> Dict[str, Any]:
+    """
+    Phase 2 (Week 2): Train DeepXDE + PyTorch PINN combining:
+      1. Data Loss: MSE between predicted T and available temperature samples (PointSetBC).
+      2. Physics Loss: Mean squared 3D transient heat equation residual over thousands
+         of spatio-temporal collocation points via PyTorch automatic differentiation.
+
+    Total Loss = data_loss_weight * Data Loss + physics_loss_weight * Physics Loss
+    """
+    cfg = physics_config or PhysicsConfig()
+    tcfg = train_config or TrainingConfig()
+
+    dde.config.set_random_seed(tcfg.random_seed)
+    torch.manual_seed(tcfg.random_seed)
+    np.random.seed(tcfg.random_seed)
+
+    X_train, T_train, X_val, T_val, df = load_dataset_splits(
+        data_csv_path,
+        validation_fraction=tcfg.validation_fraction,
+        seed=tcfg.random_seed,
     )
 
+    bounds = cfg.bounds
+    # 1. Construct 3D spatial cuboid + 1D time domain in DeepXDE
+    spatial_geom = dde.geometry.Cuboid(bounds.spatial_min, bounds.spatial_max)
+    time_domain = dde.geometry.TimeDomain(bounds.t_min, bounds.t_max)
+    geomtime = dde.geometry.GeometryXTime(spatial_geom, time_domain)
 
-def load_week1_checkpoint(path: str, device: str = "cpu") -> Tuple[Week1HeatMLP, Dict]:
-    ckpt = torch.load(path, map_location=device, weights_only=False)
-    cfg = ckpt["model_config"]
-    model = Week1HeatMLP(
-        input_min=tuple(cfg["input_min"]),
-        input_max=tuple(cfg["input_max"]),
-        t_ref_min_k=cfg["t_ref_min_k"],
-        t_ref_max_k=cfg["t_ref_max_k"],
+    # 2. Supervised data constraint via DeepXDE PointSetBC
+    data_bc = dde.icbc.PointSetBC(X_train, T_train, component=0)
+
+    # 3. PDE residual callable using PyTorch autograd
+    pde_fn = make_deepxde_pde(cfg)
+
+    # 4. Generate thousands of random spatio-temporal collocation points
+    pde_data = dde.data.TimePDE(
+        geomtime,
+        pde_fn,
+        [data_bc],
+        num_domain=tcfg.num_collocation_domain,
+        num_boundary=tcfg.num_collocation_boundary,
+        num_initial=tcfg.num_collocation_initial,
+        train_distribution="Hammersley",
     )
-    model.load_state_dict(ckpt["state_dict"])
-    model.to(device)
-    model.eval()
-    return model, ckpt.get("metadata", {})
 
+    t_mean = float(np.mean(T_train))
+    t_std = float(max(np.std(T_train), 1.0))
+
+    net = AeroTwinPINN(
+        bounds=bounds,
+        hidden_layers=list(tcfg.week2_hidden_layers),
+        input_dim=4,
+        output_offset=t_mean,
+        output_scale=t_std,
+    )
+
+    dde_model = dde.Model(pde_data, net)
+    # Loss order in DeepXDE TimePDE with 1 PDE and 1 PointSetBC: [pde_loss, data_loss]
+    loss_weights = [tcfg.physics_loss_weight, tcfg.data_loss_weight]
+    dde_model.compile("adam", lr=tcfg.week2_lr, loss_weights=loss_weights)
+
+    val_callback = _ValidationTrackerCallback(
+        val_inputs=X_val,
+        val_targets=T_val,
+        display_every=tcfg.display_every,
+    )
+
+    print(
+        f"[Week 2] Training AeroTwinPINN with DeepXDE + PyTorch autograd\n"
+        f"         Collocation points -> domain={tcfg.num_collocation_domain}, "
+        f"boundary={tcfg.num_collocation_boundary}, initial={tcfg.num_collocation_initial}\n"
+        f"         Labeled samples    -> train={len(X_train)}, val={len(X_val)}\n"
+        f"         Loss weights       -> data={tcfg.data_loss_weight}, physics={tcfg.physics_loss_weight}"
+    )
+
+    losshistory, _ = dde_model.train(
+        iterations=tcfg.week2_iterations,
+        display_every=tcfg.display_every,
+        callbacks=[val_callback],
+    )
+
+    # Parse DeepXDE loss history into explicit, unweighted and weighted components
+    steps = [int(s) for s in losshistory.steps]
+    raw_losses = np.array(losshistory.loss_train, dtype=np.float64)
+    w_phys = max(tcfg.physics_loss_weight, 1e-12)
+    w_data = max(tcfg.data_loss_weight, 1e-12)
+
+    weighted_physics = raw_losses[:, 0]
+    weighted_data = raw_losses[:, 1]
+    unweighted_physics = weighted_physics / w_phys
+    unweighted_data = weighted_data / w_data
+    total_loss = weighted_data + weighted_physics
+    pde_residual_rms = np.sqrt(np.maximum(unweighted_physics, 0.0))
+
+    # Evaluate final physics residual directly on fresh random interior collocation points
+    device = next(net.parameters()).device
+    colloc_np = geomtime.random_points(2000)
+    colloc_tensor = torch.tensor(colloc_np, dtype=torch.float32, device=device, requires_grad=True)
+    net.eval()
+    pred_colloc = net(colloc_tensor)
+    final_res_tensor = pde_fn(colloc_tensor, pred_colloc)
+    final_res_rms = float(torch.sqrt(torch.mean(final_res_tensor**2)).item())
+    final_res_max = float(torch.max(torch.abs(final_res_tensor)).item())
+
+    final_val_mse, final_val_rmse = _evaluate_mse_rmse(net, X_val, T_val, device)
+
+    print(
+        f"[Week 2] Final Summary -> Total Loss: {total_loss[-1]:.4f} | "
+        f"Data MSE: {unweighted_data[-1]:.4f} K^2 | "
+        f"Physics MSE: {unweighted_physics[-1]:.4f} (K/s)^2 | "
+        f"Residual RMS (fresh 2000 pts): {final_res_rms:.4f} K/s | "
+        f"Val RMSE: {final_val_rmse:.3f} K"
+    )
+
+    history = {
+        "step": steps,
+        "total_loss": total_loss.tolist(),
+        "data_loss": unweighted_data.tolist(),
+        "physics_loss": unweighted_physics.tolist(),
+        "weighted_data_loss": weighted_data.tolist(),
+        "weighted_physics_loss": weighted_physics.tolist(),
+        "pde_residual_rms": pde_residual_rms.tolist(),
+        "val_step": val_callback.steps,
+        "val_data_loss": val_callback.val_mse,
+        "val_rmse_k": val_callback.val_rmse,
+    }
+
+    metadata = {
+        "phase": "Week 2 - AeroTwinPINN (PyTorch + DeepXDE)",
+        "data_source_column": str(df["data_source"].iloc[0]) if "data_source" in df.columns else "unknown",
+        "training_config": tcfg.to_dict(),
+        "final_val_mse_k2": final_val_mse,
+        "final_val_rmse_k": final_val_rmse,
+        "final_pde_residual_rms_k_per_s": final_res_rms,
+        "final_pde_residual_max_abs_k_per_s": final_res_max,
+    }
+    save_model_checkpoint(
+        checkpoint_path=checkpoint_path,
+        model=net,
+        physics_config=cfg,
+        model_type="AeroTwinPINN",
+        training_metadata=metadata,
+    )
+    print(f"[Week 2] Checkpoint saved to: {checkpoint_path}")
+
+    return {
+        "model": net,
+        "physics_config": cfg,
+        "history": history,
+        "checkpoint_path": checkpoint_path,
+        "val_inputs": X_val,
+        "val_targets": T_val,
+        "final_pde_residual_rms": final_res_rms,
+        "final_pde_residual_max": final_res_max,
+    }
