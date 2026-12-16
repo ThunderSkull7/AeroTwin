@@ -211,3 +211,39 @@ export function buildVertexColorBuffer(
     max: validation.max,
   }
 }
+
+/**
+ * Return a plain-language viewer status message for an unavailable prediction.
+ */
+export function getViewerUnavailableMessage(detail, hasMesh = true) {
+  const text = typeof detail === 'string' && detail.trim()
+    ? detail.trim()
+    : 'No temperature prediction available yet.'
+  return hasMesh ? `${text} Showing neutral blade mesh.` : text
+}
+
+/**
+ * Derive legend display state from a temperature range.
+ * Never returns fabricated or default 300-1300 K numbers when unavailable.
+ */
+export function getLegendDisplayState(temperatureRange) {
+  if (
+    temperatureRange != null &&
+    typeof temperatureRange === 'object' &&
+    isValidFiniteNumber(temperatureRange.min) &&
+    isValidFiniteNumber(temperatureRange.max)
+  ) {
+    return {
+      available: true,
+      minText: `Min: ${temperatureRange.min.toFixed(1)} K`,
+      maxText: `Max: ${temperatureRange.max.toFixed(1)} K`,
+      label: null,
+    }
+  }
+  return {
+    available: false,
+    minText: null,
+    maxText: null,
+    label: 'Temperature range unavailable',
+  }
+}

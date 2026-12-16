@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   buildVertexColorBuffer,
+  getLegendDisplayState,
+  getViewerUnavailableMessage,
   validateTemperatureSamples,
 } from './temperatureMapping.js'
 
@@ -91,4 +93,28 @@ test('validateTemperatureSamples and buildVertexColorBuffer are deterministic an
   assert.deepEqual(a.colors, b.colors)
   assert.equal(a.min, b.min)
   assert.equal(a.max, b.max)
+})
+
+test('getViewerUnavailableMessage formats neutral-mesh fallback cleanly', () => {
+  assert.equal(
+    getViewerUnavailableMessage('No temperature prediction available yet.', true),
+    'No temperature prediction available yet. Showing neutral blade mesh.',
+  )
+  assert.equal(
+    getViewerUnavailableMessage('', false),
+    'No temperature prediction available yet.',
+  )
+})
+
+test('getLegendDisplayState returns explicit unavailable state when range is null', () => {
+  const unavailable = getLegendDisplayState(null)
+  assert.equal(unavailable.available, false)
+  assert.equal(unavailable.label, 'Temperature range unavailable')
+  assert.equal(unavailable.minText, null)
+  assert.equal(unavailable.maxText, null)
+
+  const valid = getLegendDisplayState({ min: 320.5, max: 980.25 })
+  assert.equal(valid.available, true)
+  assert.equal(valid.minText, 'Min: 320.5 K')
+  assert.equal(valid.maxText, 'Max: 980.3 K')
 })
