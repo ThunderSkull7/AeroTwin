@@ -270,6 +270,18 @@ export default function ThreeViewport({
 
         if (disposed) return
 
+        const resetToNeutral = () => {
+          if (geometry?.getAttribute('color')) {
+            geometry.deleteAttribute('color')
+          }
+          if (material) {
+            material.color.setHex(0x94a3b8)
+            material.vertexColors = false
+            material.needsUpdate = true
+          }
+          setTemperatureRange(null)
+        }
+
         const { colors, min, max } = buildVertexColorBuffer(
           temperatures,
           count,
@@ -296,11 +308,20 @@ export default function ThreeViewport({
 
         console.error('AeroTwin visualization error:', error)
 
+        if (geometry?.getAttribute('color')) {
+          geometry.deleteAttribute('color')
+        }
+        if (material) {
+          material.color.setHex(0x94a3b8)
+          material.vertexColors = false
+          material.needsUpdate = true
+        }
+        setTemperatureRange(null)
         setStatus('error')
         const detail = error.message || 'Failed to generate temperature map.'
         setMessage(
           mesh
-            ? `Prediction service unavailable (${detail}). Showing neutral blade mesh.`
+            ? `Prediction unavailable (${detail}). Showing neutral blade mesh.`
             : detail,
         )
       }
