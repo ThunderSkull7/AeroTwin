@@ -58,4 +58,7 @@ __pycache__/
 !/outputs/**/.gitkeep
 # Generated datasets
 /dataset/raw/*.csv
-/dataset/processed/*.csv
+/dataset/processed/*.csvbackend/data/*.db
+
+# Local SQLite databases
+/backend/data/*.db
