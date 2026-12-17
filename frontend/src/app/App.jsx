@@ -1,8 +1,32 @@
-﻿
-import { useCallback, useEffect, useState } from 'react'
-import './App.css'
+
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
+import ModelStatusPanel from '../features/analytics/ModelStatusPanel'
+import TemperatureChart from '../features/analytics/TemperatureChart'
+import { DEFAULT_CHART_CONFIG } from '../features/analytics/chartData.js'
+import {
+  MOCK_TEMPERATURE_EMPTY,
+  MOCK_TEMPERATURE_NORMAL,
+  MOCK_TEMPERATURE_PARTIAL_INVALID,
+} from '../features/analytics/mockTemperatureChartData.js'
 import ThreeViewport from '../features/viewer/ThreeViewport'
+import { TURBO_GRADIENT } from '../features/viewer/colormap'
+import { getLegendDisplayState } from '../features/viewer/temperatureMapping.js'
+import {
+  fetchHealth,
+  getApiBaseUrl,
+  requestPrediction,
+} from '../services/predictionApi.js'
 import './App.css'
+
+const AnalyticsDevSwitcher = import.meta.env.DEV
+  ? lazy(() => import('../features/analytics/AnalyticsDevSwitcher'))
+  : null
+
+const MOCK_DATASETS = {
+  normal: MOCK_TEMPERATURE_NORMAL,
+  empty: MOCK_TEMPERATURE_EMPTY,
+  partial: MOCK_TEMPERATURE_PARTIAL_INVALID,
+}
 
 const VIEWER_STATUS_LABELS = {
   loading: 'Loading mesh',
@@ -10,7 +34,7 @@ const VIEWER_STATUS_LABELS = {
   error: 'Mesh error',
 }
 
-const API_URL = 'http://localhost:8000'
+const API_URL = getApiBaseUrl()
 
 const INITIAL_INPUT = {
   x: '-0.0330225',
@@ -26,6 +50,10 @@ export default function App() {
   const [prediction, setPrediction] = useState(null)
   const [history, setHistory] = useState([])
   const [selectedRun, setSelectedRun] = useState(null)
+  const [devStatus, setDevStatus] = useState('waiting')
+  const [devDatasetKey, setDevDatasetKey] = useState('empty')
+  const [viewerTemperatureRange, setViewerTemperatureRange] = useState(null)
+  const legendState = getLegendDisplayState(viewerTemperatureRange)
   const [loading, setLoading] = useState(false)
   const [historyLoading, setHistoryLoading] = useState(false)
   const [error, setError] = useState('')
@@ -35,9 +63,7 @@ export default function App() {
 
   const checkBackend = useCallback(async () => {
     try {
-      const response = await fetch(`${API_URL}/health`)
-      if (!response.ok) throw new Error('Backend unavailable')
-      setHealth(await response.json())
+      setHealth(await fetchHealth())
     } catch {
       setHealth(null)
     }
@@ -101,26 +127,12 @@ export default function App() {
     const startedAt = performance.now()
 
     try {
-      const response = await fetch(`${API_URL}/api/v1/predict`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          coordinates: [coordinates],
-          options: { allow_mock: false },
-        }),
+      const data = await requestPrediction({
+        coordinates: [coordinates],
+        allowMock: false,
       })
 
-      const data = await response.json()
-
-      if (!response.ok) {
-        throw new Error(data.error?.message || 'Prediction failed.')
-      }
-
-      if (data.is_mock) {
-        throw new Error('Real model inference was expected, but mock mode was returned.')
-      }
-
-      if (!Array.isArray(data.predictions) || !data.predictions.length) {
+      if (!data.predictions.length) {
         throw new Error('The backend returned no predictions.')
       }
 
@@ -209,19 +221,26 @@ export default function App() {
       <section className="overview">
         <div className="info-card">
           <span className="card-label">BACKEND</span>
-          <strong>{health ? 'Connected' : 'Offline'}</strong>
+          <strong className="kpi-value">
+            <span
+              className={`status-dot ${health ? 'status-dot--live' : 'status-dot--offline'}`}
+            />
+            {health ? 'Connected' : 'Offline'}
+          </strong>
           <span className="card-detail">API connection status</span>
         </div>
 
         <div className="info-card">
           <span className="card-label">MODEL</span>
-          <strong>{model?.state || (model?.checkpoint ? 'Ready' : 'Unknown')}</strong>
+          <strong className="kpi-value">
+            {model?.state || (model?.checkpoint ? 'Ready' : 'Unknown')}
+          </strong>
           <span className="card-detail">Inference availability</span>
         </div>
 
         <div className="info-card">
           <span className="card-label">SAVED RUNS</span>
-          <strong>{history.length}</strong>
+          <strong className="kpi-value kpi-value--mint">{history.length}</strong>
           <span className="card-detail">Simulation history records</span>
         </div>
       </section>
@@ -240,6 +259,7 @@ export default function App() {
           <ThreeViewport
             timeSeconds={Number(input.t)}
             refreshKey={mappingKey}
+            onTemperatureRangeChange={setViewerTemperatureRange}
           />
         </section>
 
@@ -274,26 +294,66 @@ export default function App() {
           </section>
 
           <section className="panel">
-            <span className="eyebrow">TEMPERATURE LEGEND</span>
-            <h2>Temperature Range</h2>
+            <div className="panel-heading">
+              <div>
+                <span className="eyebrow">TEMPERATURE LEGEND</span>
+                <h2>Temperature Range</h2>
+              </div>
+              {!legendState.available && (
+                <span className="tag warning">Unavailable</span>
+              )}
+            </div>
             <div
-              style={{
-                height: '14px',
-                borderRadius: '8px',
-                margin: '18px 0 8px',
-                background: 'linear-gradient(to right, blue, cyan, yellow, red)',
-              }}
+              className="legend-bar"
+              style={{ background: TURBO_GRADIENT }}
             />
-            <div className="model-row">
-              <span>Minimum</span>
-              <strong>300 K</strong>
-            </div>
-            <div className="model-row">
-              <span>Maximum</span>
-              <strong>1300 K</strong>
-            </div>
+            {legendState.available ? (
+              <div className="legend-ticks">
+                <span>{legendState.minText}</span>
+                <span>{legendState.maxText}</span>
+              </div>
+            ) : (
+              <div className="legend-ticks">
+                <span>{legendState.label}</span>
+              </div>
+            )}
           </section>
         </aside>
+
+        <section className="analytics-section" aria-label="Analytics">
+          {import.meta.env.DEV && AnalyticsDevSwitcher && (
+            <Suspense fallback={null}>
+              <AnalyticsDevSwitcher
+                status={devStatus}
+                onStatusChange={setDevStatus}
+                datasetKey={devDatasetKey}
+                onDatasetChange={setDevDatasetKey}
+              />
+            </Suspense>
+          )}
+          <div className="analytics-row">
+            <ModelStatusPanel
+              status={import.meta.env.DEV ? devStatus : 'waiting'}
+              dataSource={
+                import.meta.env.DEV && devDatasetKey !== 'empty'
+                  ? 'mock'
+                  : undefined
+              }
+            />
+            <TemperatureChart
+              data={
+                import.meta.env.DEV ? MOCK_DATASETS[devDatasetKey] : null
+              }
+              config={DEFAULT_CHART_CONFIG}
+              status={import.meta.env.DEV ? devStatus : 'waiting'}
+              dataSourceLabel={
+                import.meta.env.DEV && devDatasetKey !== 'empty'
+                  ? 'Mock data — not a PINN prediction'
+                  : undefined
+              }
+            />
+          </div>
+        </section>
 
         <section className="panel">
           <div className="panel-heading">
@@ -306,7 +366,7 @@ export default function App() {
           </div>
 
           <form onSubmit={runPrediction}>
-            <label className="field" style={{ marginBottom: '16px' }}>
+            <label className="field field--label">
               Simulation label
               <input
                 value={label}
@@ -317,7 +377,7 @@ export default function App() {
 
             <div className="input-grid">
               {Object.entries(input).map(([key, value]) => (
-                <label className="field" key={key}>
+                <label className="field field--mono" key={key}>
                   {key.toUpperCase()} {key === 't' ? '(seconds)' : '(metres)'}
                   <input
                     type="number"
@@ -331,19 +391,23 @@ export default function App() {
               ))}
             </div>
 
-            <button type="submit" disabled={loading || !health}>
+            <button
+              type="submit"
+              className="btn-primary"
+              disabled={loading || !health}
+            >
               {loading ? 'Running simulation...' : 'Run Real PINN Prediction'}
             </button>
           </form>
 
           {error && (
-            <p role="alert" style={{ color: '#f87171' }}>
+            <p role="alert" className="feedback-error">
               {error}
             </p>
           )}
 
           {saveMessage && (
-            <p role="status" style={{ color: '#4ade80' }}>
+            <p role="status" className="feedback-success">
               {saveMessage}
             </p>
           )}
@@ -383,6 +447,7 @@ export default function App() {
 
             <button
               type="button"
+              className="btn-secondary"
               onClick={loadHistory}
               disabled={historyLoading}
             >
@@ -391,7 +456,9 @@ export default function App() {
           </div>
 
           {history.length === 0 ? (
-            <p className="card-detail">No saved simulations yet. Run a prediction to create your first record.</p>
+            <div className="history-empty">
+              No saved simulations yet. Run a prediction to create your first record.
+            </div>
           ) : (
             <div>
               {history.map((run) => (
@@ -412,7 +479,7 @@ export default function App() {
 
                   <button
                     type="button"
-                    style={{ marginTop: 0 }}
+                    className="btn-secondary"
                     onClick={() => openRun(run.id)}
                   >
                     View

@@ -1,27 +1,99 @@
-﻿:root {
-  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color: #f1f5f9;
-  background: #08111f;
+:root {
+  --color-bg: #E9E3DC;
+  --color-surface: #F7F4EF;
+  --color-surface-2: #DDD5CC;
+  --color-border: #CFC6BC;
+  --color-dark: #302D2A;
+  --color-accent: #BD8065;
+  --color-accent-text: #8A4E36;
+  --color-btn-primary: #96543A;
+  --color-on-primary: #FFFFFF;
+  --color-muted: #82776D;
+  --color-muted-text: #635950;
+  --color-dark-muted: #C7BEB4;
+
+  --color-success: #15803D;
+  --color-warning: #B45309;
+  --color-error: #B91C1C;
+
+  --bg: var(--color-bg);
+  --surface: var(--color-surface);
+  --surface-2: var(--color-surface-2);
+  --border: var(--color-border);
+  --viewport: var(--color-dark);
+  --text: var(--color-dark);
+  --muted: var(--color-muted-text);
+  --accent: var(--color-accent);
+  --accent-text: var(--color-accent-text);
+  --accent-2: var(--color-muted);
+  --success: var(--color-success);
+  --warning: var(--color-warning);
+  --danger: var(--color-error);
+
+  --accent-tint: rgba(189, 128, 101, 0.14);
+  --accent-border: var(--color-accent);
+  --success-tint: rgba(21, 128, 61, 0.10);
+  --success-border: rgba(21, 128, 61, 0.35);
+  --danger-tint: rgba(185, 28, 28, 0.10);
+  --danger-border: rgba(185, 28, 28, 0.35);
+  --warning-tint: rgba(180, 83, 9, 0.10);
+  --warning-border: rgba(180, 83, 9, 0.35);
+  --card-shadow: 0 1px 2px rgba(48, 45, 42, 0.06);
+
+  --viewport-border: var(--color-dark);
+  --viewport-text: var(--color-surface);
+  --viewport-muted: var(--color-dark-muted);
+  --viewport-surface: #3B3734;
+  --viewport-surface-2: #46413D;
+  --viewport-error-text: #FCA5A5;
+  --viewport-error-bg: rgba(185, 28, 28, 0.22);
+  --viewport-error-border: rgba(248, 113, 113, 0.45);
+
+  --plot-bg: transparent;
+  --plot-grid: var(--color-border);
+  --plot-axis: var(--color-muted-text);
+
+  --font-sans: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-full: 9999px;
+  --grid-gap: 16px;
+  --section-gap: 20px;
+  --card-pad: 20px;
+
+  font-family: var(--font-sans);
+  color: var(--text);
+  background-color: var(--bg);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
-  color-scheme: dark;
+  color-scheme: light;
 }
 
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+}
 
-html { scroll-behavior: smooth; }
+html {
+  scroll-behavior: smooth;
+}
 
 body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
-  background:
-    radial-gradient(ellipse at 15% 0%, #132a42 0%, transparent 42%),
-    #08111f;
+  color: var(--text);
+  background-color: var(--bg);
 }
 
-button, input { font: inherit; }
+button,
+input {
+  font: inherit;
+}
 
 @media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
+  html {
+    scroll-behavior: auto;
+  }
 }

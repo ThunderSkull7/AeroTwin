@@ -1,0 +1,146 @@
+/**
+ * Pure chart data preparation and axis-config resolution helpers.
+ * @typedef {{ x: number, y: number }} ChartPoint
+ * @typedef {{
+ *   xLabel: string,
+ *   yLabel: string,
+ *   xUnit: string,
+ *   yUnit: string,
+ *   confirmed: boolean,
+ * }} ChartConfig
+ */
+
+export const DEFAULT_CHART_CONFIG = Object.freeze({
+  xLabel: 'X',
+  yLabel: 'Temperature',
+  xUnit: '',
+  yUnit: '',
+  confirmed: false,
+})
+
+function isFiniteNumber(value) {
+  return typeof value === 'number' && Number.isFinite(value)
+}
+
+/**
+ * Resolve axis titles and pending-confirmation notice from chartConfig.
+ * Units are appended only when config.confirmed is true.
+ */
+export function resolveChartAxes(config = DEFAULT_CHART_CONFIG) {
+  const merged = { ...DEFAULT_CHART_CONFIG, ...(config || {}) }
+  if (!merged.confirmed) {
+    return {
+      xTitle: `${merged.xLabel || 'X'} (pending)`,
+      yTitle: `${merged.yLabel || 'Temperature'} (unit pending)`,
+      unitText: 'Units pending team confirmation',
+      pendingNote: 'Axes/units pending team confirmation',
+    }
+  }
+
+  const xTitle = merged.xUnit ? `${merged.xLabel} (${merged.xUnit})` : merged.xLabel
+  const yTitle = merged.yUnit ? `${merged.yLabel} (${merged.yUnit})` : merged.yLabel
+  const unitText = merged.yUnit || ''
+
+  return {
+    xTitle,
+    yTitle,
+    unitText,
+    pendingNote: null,
+  }
+}
+
+/**
+ * Prepare and validate raw chart data without mutating the input.
+ * Supports Array<{ x, y }> or { x: number[], y: number[] }.
+ * Returns { points, invalidCount, isEmpty, error }.
+ */
+export function prepareChartData(rawData) {
+  if (rawData == null) {
+    return { points: [], invalidCount: 0, isEmpty: true, error: null }
+  }
+
+  if (Array.isArray(rawData)) {
+    const points = []
+    let invalidCount = 0
+
+    for (let i = 0; i < rawData.length; i++) {
+      const item = rawData[i]
+      if (
+        item != null &&
+        typeof item === 'object' &&
+        isFiniteNumber(item.x) &&
+        isFiniteNumber(item.y)
+      ) {
+        points.push({ x: item.x, y: item.y })
+      } else {
+        invalidCount += 1
+      }
+    }
+
+    return {
+      points,
+      invalidCount,
+      isEmpty: points.length === 0,
+      error: null,
+    }
+  }
+
+  if (
+    typeof rawData === 'object' &&
+    Array.isArray(rawData.x) &&
+    Array.isArray(rawData.y)
+  ) {
+    if (rawData.x.length !== rawData.y.length) {
+      return {
+        points: [],
+        invalidCount: Math.abs(rawData.x.length - rawData.y.length),
+        isEmpty: true,
+        error: `Mismatched x (${rawData.x.length}) and y (${rawData.y.length}) array lengths.`,
+      }
+    }
+
+    const points = []
+    let invalidCount = 0
+
+    for (let i = 0; i < rawData.x.length; i++) {
+      const x = rawData.x[i]
+      const y = rawData.y[i]
+      if (isFiniteNumber(x) && isFiniteNumber(y)) {
+        points.push({ x, y })
+      } else {
+        invalidCount += 1
+      }
+    }
+
+    return {
+      points,
+      invalidCount,
+      isEmpty: points.length === 0,
+      error: null,
+    }
+  }
+
+  return {
+    points: [],
+    invalidCount: 0,
+    isEmpty: true,
+    error: 'Unsupported temperature chart data format.',
+  }
+}
+
+/**
+ * Determine chart view state from model status and prepared chart data.
+ * Plots only when status === 'available' and prepared data is non-empty.
+ *
+ * @param {string} status
+ * @param {{ isEmpty?: boolean, error?: string | null } | null | undefined} prepared
+ * @returns {'plot' | 'waiting' | 'loading' | 'error' | 'empty'}
+ */
+export function getChartViewState(status, prepared) {
+  if (status === 'loading') return 'loading'
+  if (status === 'error' || prepared?.error) return 'error'
+  if (status === 'waiting') return 'waiting'
+  if (status !== 'available') return 'empty'
+  if (!prepared || prepared.isEmpty) return 'empty'
+  return 'plot'
+}

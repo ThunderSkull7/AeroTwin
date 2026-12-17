@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AeroTwin Collocation NPZ Bundle Schema",
+  "version": "1.0",
+  "owner": "Samarth (samarth branch)",
+  "mesh_asset": "data/meshes/turbine_blade.stl",
+  "domain_bounds_si": {
+    "x_m": [-0.067045, 0.001000],
+    "y_m": [-0.000997, 0.038000],
+    "z_m": [0.000000, 0.020000],
+    "t_s": [0.0, 10.0]
+  },
+  "bc_mask_legend": {
+    "0": "airfoil",
+    "1": "root",
+    "2": "tip"
+  },
+  "recommended_budgets": {
+    "sample_bundle": {
+      "n_interior": 8000,
+      "n_boundary": 2400,
+      "n_initial": 1600
+    },
+    "standard_6gb_vram": {
+      "n_interior": 20000,
+      "n_boundary": 6000,
+      "n_initial": 4000
+    },
+    "dense_benchmark": {
+      "n_interior": 50000,
+      "n_boundary": 12000,
+      "n_initial": 8000
+    }
+  },
+  "arrays": {
+    "X_int": {
+      "shape": ["N_f", 4],
+      "dtype": "float32",
+      "columns": ["x", "y", "z", "t"],
+      "units": ["m", "m", "m", "s"]
+    },
+    "X_int_hat": {
+      "shape": ["N_f", 4],
+      "dtype": "float32",
+      "columns": ["x_hat", "y_hat", "z_hat", "t_hat"],
+      "range": [-1.0, 1.0]
+    },
+    "X_bc": {
+      "shape": ["N_b", 4],
+      "dtype": "float32",
+      "columns": ["x", "y", "z", "t"],
+      "units": ["m", "m", "m", "s"]
+    },
+    "X_bc_hat": {
+      "shape": ["N_b", 4],
+      "dtype": "float32",
+      "columns": ["x_hat", "y_hat", "z_hat", "t_hat"],
+      "range": [-1.0, 1.0]
+    },
+    "bc_mask": {
+      "shape": ["N_b"],
+      "dtype": "int64",
+      "allowed_values": [0, 1, 2]
+    },
+    "bc_normals": {
+      "shape": ["N_b", 3],
+      "dtype": "float32",
+      "columns": ["nx", "ny", "nz"],
+      "constraint": "unit_length"
+    },
+    "X_ic": {
+      "shape": ["N_0", 4],
+      "dtype": "float32",
+      "columns": ["x", "y", "z", "t"],
+      "constraint": "t == 0.0"
+    },
+    "X_ic_hat": {
+      "shape": ["N_0", 4],
+      "dtype": "float32",
+      "columns": ["x_hat", "y_hat", "z_hat", "t_hat"],
+      "constraint": "t_hat == -1.0"
+    },
+    "ic_is_boundary": {
+      "shape": ["N_0"],
+      "dtype": "bool"
+    },
+    "bbox_min": {
+      "shape": [3],
+      "dtype": "float64",
+      "units": "m"
+    },
+    "bbox_max": {
+      "shape": [3],
+      "dtype": "float64",
+      "units": "m"
+    },
+    "time_bounds": {
+      "shape": [2],
+      "dtype": "float64",
+      "units": "s"
+    },
+    "seed": {
+      "shape": [1],
+      "dtype": "int64"
+    },
+    "metadata_json": {
+      "shape": [],
+      "dtype": "str"
+    }
+  }
+}
