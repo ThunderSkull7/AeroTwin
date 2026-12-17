@@ -1,0 +1,101 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {
+  normalizePredictionResponse,
+  predictMeshTemperaturesInBatches,
+  requestPrediction,
+} from './predictionApi.js'
+
+test('normalizePredictionResponse extracts finite temperature_k values', () => {
+  const normalized = normalizePredictionResponse(
+    {
+      status: 'success',
+      is_mock: false,
+      model: { state: 'ready', version: '2' },
+      predictions: [
+        { x: 0, y: 0, z: 0, t: 0, temperature_k: 310.5 },
+        { x: 0, y: 0, z: 0.01, t: 5, temperature_k: 720.25 },
+      ],
+    },
+    2,
+  )
+  assert.deepEqual(normalized.temperatures, [310.5, 720.25])
+  assert.equal(normalized.isMock, false)
+  assert.equal(normalized.model.state, 'ready')
+})
+
+test('normalizePredictionResponse rejects mock mode, malformed payloads, and count mismatches', () => {
+  assert.throws(
+    () =>
+      normalizePredictionResponse(
+        { is_mock: true, predictions: [{ temperature_k: 300 }] },
+        1,
+        { requireRealModel: true },
+      ),
+    /Real model inference/,
+  )
+  assert.throws(() => normalizePredictionResponse(null, 1), /Malformed/)
+  assert.throws(
+    () => normalizePredictionResponse({ is_mock: false, predictions: [] }, 2),
+    /does not match/,
+  )
+  assert.throws(
+    () =>
+      normalizePredictionResponse(
+        { is_mock: false, predictions: [{ temperature_k: Number.NaN }] },
+        1,
+      ),
+    /non-finite/,
+  )
+})
+
+test('requestPrediction surfaces backend error.message and handles network failure', async () => {
+  const failingFetch = async () => ({
+    ok: false,
+    json: async () => ({
+      error: { code: 'MODEL_UNAVAILABLE', message: 'Model is not loaded.' },
+    }),
+  })
+
+  await assert.rejects(
+    () =>
+      requestPrediction({
+        coordinates: [{ x: 0, y: 0, z: 0, t: 0 }],
+        fetchImpl: failingFetch,
+      }),
+    /Model is not loaded/,
+  )
+})
+
+test('predictMeshTemperaturesInBatches batches coordinates and reports progress', async () => {
+  const coords = [
+    { x: 0, y: 0, z: 0, t: 0 },
+    { x: 0, y: 0, z: 0.01, t: 2 },
+    { x: 0, y: 0, z: 0.02, t: 4 },
+  ]
+  const progressCalls = []
+  const mockFetch = async (_url, init) => {
+    const body = JSON.parse(init.body)
+    return {
+      ok: true,
+      json: async () => ({
+        status: 'success',
+        is_mock: false,
+        predictions: body.coordinates.map((c, idx) => ({
+          ...c,
+          temperature_k: 400 + idx * 10,
+        })),
+      }),
+    }
+  }
+
+  const res = await predictMeshTemperaturesInBatches({
+    coordinates: coords,
+    batchSize: 2,
+    fetchImpl: mockFetch,
+    onProgress: (pct) => progressCalls.push(pct),
+  })
+
+  assert.deepEqual(Array.from(res.temperatures), [400, 410, 400])
+  assert.deepEqual(progressCalls, [67, 100])
+})

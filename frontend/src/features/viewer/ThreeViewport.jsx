@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
 import bladeMeshUrl from '../../../../data/meshes/turbine_blade.stl?url'
+import { predictMeshTemperaturesInBatches } from '../../services/predictionApi.js'
 import { TURBO_GRADIENT } from './colormap'
 import {
   DEFAULT_TEMP_MAX_K,
@@ -13,7 +14,6 @@ import {
 } from './temperatureMapping'
 import './ThreeViewport.css'
 
-const API_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
 const BATCH_SIZE = 1000
 
 const BOUNDS = {
@@ -27,43 +27,6 @@ const TEMP_MAX = DEFAULT_TEMP_MAX_K
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value))
-}
-
-async function predictBatch(coordinates, signal) {
-  const response = await fetch(`${API_URL}/api/v1/predict`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    signal,
-    body: JSON.stringify({
-      coordinates,
-      options: { allow_mock: false },
-    }),
-  })
-
-  const data = await response.json()
-
-  if (!response.ok) {
-    throw new Error(data.error?.message || 'Temperature prediction failed.')
-  }
-
-  if (data.is_mock) {
-    throw new Error('Real model inference is required for this visualization.')
-  }
-
-  if (!Array.isArray(data.predictions) ||
-      data.predictions.length !== coordinates.length) {
-    throw new Error('Prediction count does not match mesh vertices.')
-  }
-
-  return data.predictions.map((item) => {
-    const temperature = Number(item.temperature_k)
-
-    if (!Number.isFinite(temperature)) {
-      throw new Error('The model returned an invalid temperature.')
-    }
-
-    return temperature
-  })
 }
 
 export default function ThreeViewport({
@@ -230,8 +193,6 @@ export default function ThreeViewport({
         setHasMesh(true)
 
         const originalPositions = new Float32Array(position.array)
-        const temperatures = new Float32Array(count)
-
         setMessage(`Preparing ${count.toLocaleString()} mesh vertices...`)
 
         const coordinates = []
@@ -246,29 +207,17 @@ export default function ThreeViewport({
         }
 
         const totalBatches = Math.ceil(count / BATCH_SIZE)
-        let completed = 0
+        setMessage(`Calculating temperatures (0/${totalBatches} batches)...`)
 
-        for (let start = 0; start < count; start += BATCH_SIZE) {
-          if (disposed) return
-
-          const batch = coordinates.slice(start, start + BATCH_SIZE)
-
-          setMessage(
-            `Calculating temperatures: batch ${Math.floor(start / BATCH_SIZE) + 1} of ${totalBatches}`,
-          )
-
-          const values = await predictBatch(
-            batch,
-            abortController.signal,
-          )
-
-          for (let j = 0; j < values.length; j++) {
-            temperatures[start + j] = values[j]
-          }
-
-          completed += values.length
-          setProgress(Math.round((completed / count) * 100))
-        }
+        const { temperatures } = await predictMeshTemperaturesInBatches({
+          coordinates,
+          batchSize: BATCH_SIZE,
+          allowMock: false,
+          signal: abortController.signal,
+          onProgress: (pct) => {
+            if (!disposed) setProgress(pct)
+          },
+        })
 
         if (disposed) return
 

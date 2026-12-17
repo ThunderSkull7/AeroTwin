@@ -11,6 +11,11 @@ import {
 import ThreeViewport from '../features/viewer/ThreeViewport'
 import { TURBO_GRADIENT } from '../features/viewer/colormap'
 import { getLegendDisplayState } from '../features/viewer/temperatureMapping.js'
+import {
+  fetchHealth,
+  getApiBaseUrl,
+  requestPrediction,
+} from '../services/predictionApi.js'
 import './App.css'
 
 const AnalyticsDevSwitcher = import.meta.env.DEV
@@ -29,7 +34,7 @@ const VIEWER_STATUS_LABELS = {
   error: 'Mesh error',
 }
 
-const API_URL = 'http://localhost:8000'
+const API_URL = getApiBaseUrl()
 
 const INITIAL_INPUT = {
   x: '-0.0330225',
@@ -58,9 +63,7 @@ export default function App() {
 
   const checkBackend = useCallback(async () => {
     try {
-      const response = await fetch(`${API_URL}/health`)
-      if (!response.ok) throw new Error('Backend unavailable')
-      setHealth(await response.json())
+      setHealth(await fetchHealth())
     } catch {
       setHealth(null)
     }
@@ -124,26 +127,12 @@ export default function App() {
     const startedAt = performance.now()
 
     try {
-      const response = await fetch(`${API_URL}/api/v1/predict`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          coordinates: [coordinates],
-          options: { allow_mock: false },
-        }),
+      const data = await requestPrediction({
+        coordinates: [coordinates],
+        allowMock: false,
       })
 
-      const data = await response.json()
-
-      if (!response.ok) {
-        throw new Error(data.error?.message || 'Prediction failed.')
-      }
-
-      if (data.is_mock) {
-        throw new Error('Real model inference was expected, but mock mode was returned.')
-      }
-
-      if (!Array.isArray(data.predictions) || !data.predictions.length) {
+      if (!data.predictions.length) {
         throw new Error('The backend returned no predictions.')
       }
 
