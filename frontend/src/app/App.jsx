@@ -58,6 +58,12 @@ export default function App() {
   const [devStatus, setDevStatus] = useState('waiting')
   const [devDatasetKey, setDevDatasetKey] = useState('empty')
   const [viewerTemperatureRange, setViewerTemperatureRange] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [historyLoading, setHistoryLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [saveMessage, setSaveMessage] = useState('')
+  const [mappingKey, setMappingKey] = useState(0)
+  const [label, setLabel] = useState('AeroTwin Simulation')
   const legendState = getLegendDisplayState(viewerTemperatureRange)
   const liveAnalytics = getLiveAnalyticsState({ loading, error, prediction })
   const useDevMock = import.meta.env.DEV && devDatasetKey !== 'empty'
@@ -67,12 +73,6 @@ export default function App() {
   const analyticsChartData = useDevMock
     ? MOCK_DATASETS[devDatasetKey]
     : mapPredictionToChartPoints(prediction, DEFAULT_CHART_CONFIG.xField)
-  const [loading, setLoading] = useState(false)
-  const [historyLoading, setHistoryLoading] = useState(false)
-  const [error, setError] = useState('')
-  const [saveMessage, setSaveMessage] = useState('')
-  const [mappingKey, setMappingKey] = useState(0)
-  const [label, setLabel] = useState('AeroTwin Simulation')
 
   const checkBackend = useCallback(async () => {
     try {
