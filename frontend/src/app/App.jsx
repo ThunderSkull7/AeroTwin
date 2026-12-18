@@ -17,6 +17,7 @@ import ThreeViewport from '../features/viewer/ThreeViewport'
 import { TURBO_GRADIENT } from '../features/viewer/colormap'
 import { getLegendDisplayState } from '../features/viewer/temperatureMapping.js'
 import {
+  buildRunSavePayload,
   fetchHealth,
   getApiBaseUrl,
   requestPrediction,
@@ -53,14 +54,17 @@ export default function App() {
   const [input, setInput] = useState(INITIAL_INPUT)
   const [health, setHealth] = useState(null)
   const [prediction, setPrediction] = useState(null)
+  const [sweepPrediction, setSweepPrediction] = useState(null)
   const [history, setHistory] = useState([])
   const [selectedRun, setSelectedRun] = useState(null)
   const [devStatus, setDevStatus] = useState('waiting')
   const [devDatasetKey, setDevDatasetKey] = useState('empty')
   const [viewerTemperatureRange, setViewerTemperatureRange] = useState(null)
   const [loading, setLoading] = useState(false)
+  const [sweepLoading, setSweepLoading] = useState(false)
   const [historyLoading, setHistoryLoading] = useState(false)
   const [error, setError] = useState('')
+  const [sweepError, setSweepError] = useState('')
   const [saveMessage, setSaveMessage] = useState('')
   const [mappingKey, setMappingKey] = useState(0)
   const [label, setLabel] = useState('AeroTwin Simulation')
@@ -72,7 +76,7 @@ export default function App() {
   const analyticsError = useDevMock ? undefined : liveAnalytics.errorMessage
   const analyticsChartData = useDevMock
     ? MOCK_DATASETS[devDatasetKey]
-    : mapPredictionToChartPoints(prediction, DEFAULT_CHART_CONFIG.xField)
+    : mapPredictionToChartPoints(sweepPrediction, DEFAULT_CHART_CONFIG.xField)
 
   const checkBackend = useCallback(async () => {
     try {
@@ -140,36 +144,48 @@ export default function App() {
     const startedAt = performance.now()
 
     try {
+      const singleData = await requestPrediction({
+        coordinates: [coordinates],
+        allowMock: false,
+      })
+
+      if (!singleData.predictions.length) {
+        throw new Error('The backend returned no predictions.')
+      }
+
+      setPrediction(singleData)
+      setMappingKey((previous) => previous + 1)
+
+      const duration = performance.now() - startedAt
+
+      setSweepLoading(true)
+      setSweepError('')
       const sweepCoordinates = buildTimeSweepCoordinates({
         x: coordinates.x,
         y: coordinates.y,
         z: coordinates.z,
       })
-      const data = await requestPrediction({
+      requestPrediction({
         coordinates: sweepCoordinates,
         allowMock: false,
       })
+        .then((sweepData) => {
+          setSweepPrediction(sweepData)
+        })
+        .catch((sweepErr) => {
+          setSweepError(sweepErr.message || 'Could not load time sweep.')
+        })
+        .finally(() => {
+          setSweepLoading(false)
+        })
 
-      if (!data.predictions.length) {
-        throw new Error('The backend returned no predictions.')
-      }
-
-      setPrediction(data)
-      setMappingKey((previous) => previous + 1)
-
-      const duration = performance.now() - startedAt
-
-      const runPayload = {
-        label: label.trim() || 'AeroTwin Simulation',
-        status: 'completed',
-        coordinates: [coordinates],
-        predictions: data.predictions,
-        model: data.model || health?.model || {
-          name: 'AeroTwinModel',
-          inference_mode: 'real',
-        },
-        duration_ms: duration,
-      }
+      const runPayload = buildRunSavePayload({
+        label,
+        coordinates,
+        prediction: singleData,
+        health,
+        durationMs: duration,
+      })
 
       try {
         const saveResponse = await fetch(`${API_URL}/api/v1/runs`, {
