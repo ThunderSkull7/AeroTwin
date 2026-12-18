@@ -285,7 +285,11 @@ export default function App() {
             <div>
               <span className="eyebrow">3D VISUALIZATION</span>
               <h2>Turbine Blade Temperature Map</h2>
-              <p>Real PINN temperature predictions across mesh vertices</p>
+              <p>
+                {viewerTemperatureRange
+                  ? 'Real PINN temperature predictions across mesh vertices'
+                  : 'Turbine blade 3D viewer — no prediction displayed'}
+              </p>
             </div>
             <span className="tag">3D Viewer</span>
           </div>
@@ -342,10 +346,15 @@ export default function App() {
               style={{ background: TURBO_GRADIENT }}
             />
             {legendState.available ? (
-              <div className="legend-ticks">
-                <span>{legendState.minText}</span>
-                <span>{legendState.maxText}</span>
-              </div>
+              <>
+                <div className="legend-ticks">
+                  <span>{legendState.minText}</span>
+                  <span>{legendState.maxText}</span>
+                </div>
+                <p className="legend-note">
+                  Colour scale (default range, pending confirmation)
+                </p>
+              </>
             ) : (
               <div className="legend-ticks">
                 <span>{legendState.label}</span>
@@ -434,12 +443,29 @@ export default function App() {
 
           {error && (
             <p role="alert" className="feedback-error">
+              <span aria-hidden="true">✕ </span>
               {error}
             </p>
           )}
 
           {saveMessage && (
-            <p role="status" className="feedback-success">
+            <p
+              role={saveMessage.startsWith('Could not') ? 'alert' : 'status'}
+              className={
+                saveMessage.startsWith('Prediction succeeded, but saving failed')
+                  ? 'feedback-warning'
+                  : saveMessage.startsWith('Could not')
+                    ? 'feedback-error'
+                    : 'feedback-success'
+              }
+            >
+              <span aria-hidden="true">
+                {saveMessage.startsWith('Prediction succeeded, but saving failed')
+                  ? '⚠ '
+                  : saveMessage.startsWith('Could not')
+                    ? '✕ '
+                    : '✓ '}
+              </span>
               {saveMessage}
             </p>
           )}

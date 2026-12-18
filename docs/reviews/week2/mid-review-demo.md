@@ -10,10 +10,12 @@ $env:AEROTWIN_ALLOW_MOCK_FALLBACK = "false"
 python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
 ```
 
-**Terminal 2 — Frontend** (from `D:\Infotact Project\PINN\AeroTwin\frontend`):
+**Terminal 2 — Frontend (Dev or Demo)** (from `D:\Infotact Project\PINN\AeroTwin\frontend`; do not run `dev` and `demo` together, as both bind port `5173` allowed by `DEFAULT_CORS_ORIGINS`):
 ```powershell
 cd "D:\Infotact Project\PINN\AeroTwin\frontend"
 npm run dev
+# Or for production-style preview on the CORS-allowed port 5173:
+npm run demo
 ```
 
 ## 2. Verification Checklist
@@ -52,9 +54,11 @@ npm run dev
 
 | Data | Source | Status |
 | --- | --- | --- |
-| Live `temperature_k` | `POST /api/v1/predict` (`MODEL_PATH` loaded) | Live PINN output |
-| `AnalyticsDevSwitcher` datasets | `mockTemperatureChartData.js` | Mock (`DEV` only) |
-| Legend `300–1300 K` | `DEFAULT_TEMP_MIN_K` / `DEFAULT_TEMP_MAX_K` | Unconfirmed default |
+| Live `temperature_k` | `POST /api/v1/predict` (`AEROTWIN_MODEL_PATH` loaded) | Live PINN output |
+| `AnalyticsDevSwitcher` datasets | `mockTemperatureChartData.js` | Mock (`DEV` only; excluded from `npm run build` / `npm run demo`) |
+| `Time (s)` / `Temperature (K)` axes | `DEFAULT_CHART_CONFIG` in `chartData.js` | Confirmed by Shahab; pending Shafi/Samarth owner sign-off |
+| Legend `300–1300 K` | `DEFAULT_TEMP_MIN_K` / `DEFAULT_TEMP_MAX_K` | Unconfirmed default (`Colour scale (default range, pending confirmation)`) |
+| Chart fixed point `(-0.0330225, 0.0185015, 0.01)` | `INITIAL_INPUT` in `App.jsx` | Physical meaning pending Shafi confirmation |
 
 ## 6. Evidence Checklist for Shahab (`docs/reviews/week2/`)
 
