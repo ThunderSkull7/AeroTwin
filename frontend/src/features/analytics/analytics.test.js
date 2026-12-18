@@ -3,6 +3,8 @@ import test from 'node:test'
 import {
   DEFAULT_CHART_CONFIG,
   getChartViewState,
+  getLiveAnalyticsState,
+  mapPredictionToChartPoints,
   prepareChartData,
   resolveChartAxes,
 } from './chartData.js'
@@ -115,4 +117,45 @@ test('getChartViewState gates plotting on available + non-empty data', () => {
 
   assert.equal(getChartViewState('unknown', nonEmpty), 'empty')
   assert.equal(getChartViewState('available', allInvalid), 'empty')
+})
+
+test('mapPredictionToChartPoints maps normalized response and handles empty/missing xField', () => {
+  const normalized = {
+    isMock: false,
+    predictions: [
+      { x: -0.03, y: 0.01, z: 0.01, t: 0.0, temperature_k: 310.5 },
+      { x: -0.02, y: 0.02, z: 0.01, t: 5.0, temperature_k: 720.25 },
+    ],
+  }
+  assert.deepEqual(mapPredictionToChartPoints(normalized, 't'), [
+    { x: 0.0, y: 310.5 },
+    { x: 5.0, y: 720.25 },
+  ])
+  assert.deepEqual(mapPredictionToChartPoints(null, 't'), [])
+  assert.deepEqual(mapPredictionToChartPoints({ predictions: [] }, 't'), [])
+  assert.deepEqual(mapPredictionToChartPoints(normalized, ''), [])
+  assert.deepEqual(mapPredictionToChartPoints(normalized, 'missing_key'), [])
+})
+
+test('getLiveAnalyticsState maps request lifecycle to status and dataSource', () => {
+  assert.deepEqual(
+    getLiveAnalyticsState({ loading: false, error: '', prediction: null }),
+    { status: 'waiting', dataSource: undefined, errorMessage: undefined },
+  )
+  assert.deepEqual(
+    getLiveAnalyticsState({ loading: true, error: '', prediction: null }),
+    { status: 'loading', dataSource: undefined, errorMessage: undefined },
+  )
+  assert.deepEqual(
+    getLiveAnalyticsState({ loading: false, error: 'Model unavailable', prediction: null }),
+    { status: 'error', dataSource: undefined, errorMessage: 'Model unavailable' },
+  )
+  assert.deepEqual(
+    getLiveAnalyticsState({
+      loading: false,
+      error: '',
+      prediction: { isMock: false, predictions: [{ t: 5, temperature_k: 600 }] },
+    }),
+    { status: 'available', dataSource: 'live', errorMessage: undefined },
+  )
 })

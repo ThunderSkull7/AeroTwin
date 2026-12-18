@@ -14,3 +14,4 @@
 | P10 | 2026-12-15 | `frontend/package.json` | No component-level test runner; component rendering verified manually only. | React UI states are not covered by automated DOM tests. | open | Shahab |
 | P11 | 2026-12-15 | Git (`shahab` vs `origin/main`) | `origin/main` is ahead of `shahab`. | Merge to be handled by Shahab. | open | Shahab |
 | P12 | 2026-12-16 | `frontend/src/features/viewer/ThreeViewport.jsx` | No dev-only UI fixture to inject invalid/partial/mismatched temperature arrays into `ThreeViewport` without editing code or mocking `fetch`. | Manual browser testing of invalid/partial 3D arrays requires mocking `POST /api/v1/predict` or passing test data in dev. | open | Shahab |
+| P13 | 2026-12-18 | `frontend/src/app/App.jsx` | Hard-coded `API_URL` previously duplicated `VITE_API_BASE_URL`; now handled by `getApiBaseUrl()` in `predictionApi.js`. | Resolved. | fixed | Shahab |

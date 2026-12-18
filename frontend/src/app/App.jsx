@@ -2,7 +2,11 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
 import ModelStatusPanel from '../features/analytics/ModelStatusPanel'
 import TemperatureChart from '../features/analytics/TemperatureChart'
-import { DEFAULT_CHART_CONFIG } from '../features/analytics/chartData.js'
+import {
+  DEFAULT_CHART_CONFIG,
+  getLiveAnalyticsState,
+  mapPredictionToChartPoints,
+} from '../features/analytics/chartData.js'
 import {
   MOCK_TEMPERATURE_EMPTY,
   MOCK_TEMPERATURE_NORMAL,
@@ -54,6 +58,14 @@ export default function App() {
   const [devDatasetKey, setDevDatasetKey] = useState('empty')
   const [viewerTemperatureRange, setViewerTemperatureRange] = useState(null)
   const legendState = getLegendDisplayState(viewerTemperatureRange)
+  const liveAnalytics = getLiveAnalyticsState({ loading, error, prediction })
+  const useDevMock = import.meta.env.DEV && devDatasetKey !== 'empty'
+  const analyticsStatus = useDevMock ? devStatus : liveAnalytics.status
+  const analyticsDataSource = useDevMock ? 'mock' : liveAnalytics.dataSource
+  const analyticsError = useDevMock ? undefined : liveAnalytics.errorMessage
+  const analyticsChartData = useDevMock
+    ? MOCK_DATASETS[devDatasetKey]
+    : mapPredictionToChartPoints(prediction, DEFAULT_CHART_CONFIG.xField)
   const [loading, setLoading] = useState(false)
   const [historyLoading, setHistoryLoading] = useState(false)
   const [error, setError] = useState('')
@@ -333,23 +345,20 @@ export default function App() {
           )}
           <div className="analytics-row">
             <ModelStatusPanel
-              status={import.meta.env.DEV ? devStatus : 'waiting'}
-              dataSource={
-                import.meta.env.DEV && devDatasetKey !== 'empty'
-                  ? 'mock'
-                  : undefined
-              }
+              status={analyticsStatus}
+              errorMessage={analyticsError}
+              modelName={prediction?.model?.checkpoint || model?.checkpoint}
+              dataSource={analyticsDataSource}
             />
             <TemperatureChart
-              data={
-                import.meta.env.DEV ? MOCK_DATASETS[devDatasetKey] : null
-              }
+              data={analyticsChartData}
               config={DEFAULT_CHART_CONFIG}
-              status={import.meta.env.DEV ? devStatus : 'waiting'}
+              status={analyticsStatus}
+              errorMessage={analyticsError}
               dataSourceLabel={
-                import.meta.env.DEV && devDatasetKey !== 'empty'
+                analyticsDataSource === 'mock'
                   ? 'Mock data — not a PINN prediction'
-                  : undefined
+                  : null
               }
             />
           </div>

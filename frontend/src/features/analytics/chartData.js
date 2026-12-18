@@ -11,6 +11,7 @@
  */
 
 export const DEFAULT_CHART_CONFIG = Object.freeze({
+  xField: 't',
   xLabel: 'X',
   yLabel: 'Temperature',
   xUnit: '',
@@ -143,4 +144,60 @@ export function getChartViewState(status, prepared) {
   if (status !== 'available') return 'empty'
   if (!prepared || prepared.isEmpty) return 'empty'
   return 'plot'
+}
+
+/**
+ * Convert a normalized prediction response into { x, y } chart points
+ * using the configured xField (default: DEFAULT_CHART_CONFIG.xField).
+ */
+export function mapPredictionToChartPoints(
+  normalizedPrediction,
+  xField = DEFAULT_CHART_CONFIG.xField,
+) {
+  if (
+    !normalizedPrediction ||
+    !Array.isArray(normalizedPrediction.predictions) ||
+    typeof xField !== 'string' ||
+    !xField
+  ) {
+    return []
+  }
+
+  const points = []
+  for (let i = 0; i < normalizedPrediction.predictions.length; i++) {
+    const item = normalizedPrediction.predictions[i]
+    if (
+      item != null &&
+      typeof item === 'object' &&
+      isFiniteNumber(item[xField]) &&
+      isFiniteNumber(item.temperature_k)
+    ) {
+      points.push({ x: item[xField], y: item.temperature_k })
+    }
+  }
+  return points
+}
+
+/**
+ * Map request lifecycle state to ModelStatusPanel / TemperatureChart props.
+ */
+export function getLiveAnalyticsState({ loading, error, prediction }) {
+  if (loading) {
+    return { status: 'loading', dataSource: undefined, errorMessage: undefined }
+  }
+  if (error) {
+    return { status: 'error', dataSource: undefined, errorMessage: error }
+  }
+  if (
+    prediction &&
+    Array.isArray(prediction.predictions) &&
+    prediction.predictions.length > 0
+  ) {
+    return {
+      status: 'available',
+      dataSource: prediction.isMock ? 'mock' : 'live',
+      errorMessage: undefined,
+    }
+  }
+  return { status: 'waiting', dataSource: undefined, errorMessage: undefined }
 }
