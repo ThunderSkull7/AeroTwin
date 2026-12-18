@@ -4,6 +4,7 @@ import ModelStatusPanel from '../features/analytics/ModelStatusPanel'
 import TemperatureChart from '../features/analytics/TemperatureChart'
 import {
   DEFAULT_CHART_CONFIG,
+  buildTimeSweepCoordinates,
   getLiveAnalyticsState,
   mapPredictionToChartPoints,
 } from '../features/analytics/chartData.js'
@@ -139,8 +140,13 @@ export default function App() {
     const startedAt = performance.now()
 
     try {
+      const sweepCoordinates = buildTimeSweepCoordinates({
+        x: coordinates.x,
+        y: coordinates.y,
+        z: coordinates.z,
+      })
       const data = await requestPrediction({
-        coordinates: [coordinates],
+        coordinates: sweepCoordinates,
         allowMock: false,
       })
 
@@ -354,6 +360,7 @@ export default function App() {
               data={analyticsChartData}
               config={DEFAULT_CHART_CONFIG}
               status={analyticsStatus}
+              subtitle={`Temperature vs time at fixed point (${input.x}, ${input.y}, ${input.z})`}
               errorMessage={analyticsError}
               dataSourceLabel={
                 analyticsDataSource === 'mock'

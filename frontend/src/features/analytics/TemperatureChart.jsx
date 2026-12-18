@@ -21,6 +21,7 @@ export default function TemperatureChart({
   data,
   config = DEFAULT_CHART_CONFIG,
   status = 'available',
+  subtitle = 'Temperature vs time',
   errorMessage,
   dataSourceLabel = null,
 }) {
@@ -137,7 +138,7 @@ export default function TemperatureChart({
     <ChartContainer
       id="analytics-chart"
       title="Temperature Profile"
-      subtitle="1D temperature slice / trend preview"
+      subtitle={subtitle}
       xLabel={axes.xTitle}
       yLabel={axes.yTitle}
       unitText={axes.unitText}

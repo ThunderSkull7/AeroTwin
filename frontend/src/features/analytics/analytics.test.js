@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   DEFAULT_CHART_CONFIG,
+  buildTimeSweepCoordinates,
   getChartViewState,
   getLiveAnalyticsState,
   mapPredictionToChartPoints,
@@ -70,7 +71,7 @@ test('resolveChartAxes omits units and sets pending note when confirmed is false
     yUnit: 'K',
     confirmed: false,
   })
-  assert.equal(axes.xTitle, 'X (pending)')
+  assert.equal(axes.xTitle, 'Time (pending)')
   assert.equal(axes.yTitle, 'Temperature (unit pending)')
   assert.equal(axes.pendingNote, 'Axes/units pending team confirmation')
 })
@@ -158,4 +159,12 @@ test('getLiveAnalyticsState maps request lifecycle to status and dataSource', ()
     }),
     { status: 'available', dataSource: 'live', errorMessage: undefined },
   )
+})
+
+test('buildTimeSweepCoordinates creates 11 points from t=0 to t=10 at fixed (x,y,z)', () => {
+  const sweep = buildTimeSweepCoordinates({ x: -0.03, y: 0.015, z: 0.01 })
+  assert.equal(sweep.length, 11)
+  assert.equal(sweep[0].t, 0)
+  assert.equal(sweep[10].t, 10)
+  assert.ok(sweep.every((p) => p.x === -0.03 && p.y === 0.015 && p.z === 0.01))
 })

@@ -12,11 +12,11 @@
 
 export const DEFAULT_CHART_CONFIG = Object.freeze({
   xField: 't',
-  xLabel: 'X',
+  xLabel: 'Time',
+  xUnit: 's',
   yLabel: 'Temperature',
-  xUnit: '',
-  yUnit: '',
-  confirmed: false,
+  yUnit: 'K',
+  confirmed: true,
 })
 
 function isFiniteNumber(value) {
@@ -200,4 +200,22 @@ export function getLiveAnalyticsState({ loading, error, prediction }) {
     }
   }
   return { status: 'waiting', dataSource: undefined, errorMessage: undefined }
+}
+
+/**
+ * Build a fixed-point time-sweep coordinate array for t = 0..10 s (11 points).
+ */
+export function buildTimeSweepCoordinates({
+  x,
+  y,
+  z,
+  tStart = 0,
+  tEnd = 10,
+  step = 1,
+}) {
+  const coords = []
+  for (let t = tStart; t <= tEnd; t += step) {
+    coords.push({ x, y, z, t })
+  }
+  return coords
 }
