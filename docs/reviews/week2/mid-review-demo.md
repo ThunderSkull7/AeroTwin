@@ -5,9 +5,9 @@
 **Terminal 1 — Backend** (from `D:\Infotact Project\PINN\AeroTwin`):
 ```powershell
 cd "D:\Infotact Project\PINN\AeroTwin"
-$env:MODEL_PATH = "pinn/models/aerotwin_physical_benchmark.pth"
-$env:ALLOW_MOCK_FALLBACK = "false"
-python -m uvicorn backend.app.main:app --host localhost --port 8000
+$env:AEROTWIN_MODEL_PATH = "pinn/models/aerotwin_physical_benchmark.pth"
+$env:AEROTWIN_ALLOW_MOCK_FALLBACK = "false"
+python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
 ```
 
 **Terminal 2 — Frontend** (from `D:\Infotact Project\PINN\AeroTwin\frontend`):
@@ -31,7 +31,13 @@ npm run dev
 
 ## 3. Units & Values Check
 
-- `backend/app/api/predict.py` returns `temperature_k` as JSON numbers (observed `736.1346` in `POST /api/v1/predict`), matching `Temperature (K)` in `chartData.js` and `K` in `ThreeViewport.jsx`.
+- `backend/app/api/predict.py` returns `temperature_k` as JSON numbers (verified on `:8011` with `AEROTWIN_MODEL_PATH=pinn/models/aerotwin_physical_benchmark.pth` and `AEROTWIN_ALLOW_MOCK_FALLBACK=false`):
+  - `GET /health`: `200`, `model.state = "ready"`, `mode = "real"`, `checkpoint = "aerotwin_physical_benchmark.pth"`, `device = "cpu"`.
+  - `POST data/synthetic/api_predict_request.json`: `200`, `is_mock = false`, `count = 50`, `predictions[0].temperature_k = 837.1163710951805`.
+  - `POST` 11-point time sweep (`t=0..10` at `x=-0.0330225, y=0.0185015, z=0.01`): `200`, `is_mock = false`, `count = 11`, `T = [1039.961, 1028.047, 1015.097, 1001.205, 986.482, 971.043, 954.997, 938.434, 921.424, 904.017, 886.25]`.
+  - 14,160-vertex batch run (15 batches of up to 1,000): `200` for all batches in `0.189 s`.
+  - CORS preflight `OPTIONS /api/v1/predict` (`Origin: http://localhost:5173`): `200`, `access-control-allow-origin: http://localhost:5173`.
+  - Validation `422` (`{"coordinates":[]}` -> `invalid_batch_size`; missing `t` -> `missing_required`).
 
 ## 4. Demo Script
 
