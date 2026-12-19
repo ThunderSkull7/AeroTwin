@@ -33,32 +33,25 @@ dist/
 build/
 .vite/
 
-# Data and model artifacts
+# Data directories
 data/raw/*
 !data/raw/.gitkeep
 data/processed/*
 !data/processed/.gitkeep
+
 dataset/raw/*
 dataset/processed/*.csv
 
-# Python environments and caches
-aerotwin_env/
-aerotwin_linux_env/
-__pycache__/
-*.py[cod]
-# Ignore all trained model files
+# Local SQLite databases
+/backend/data/*.db
+
+# Root-level model artifacts
 /models/*.pth
 
-# Ignore generated experiment outputs
+# Generated experiment outputs
 /outputs/**/*.csv
 /outputs/**/*.json
 /outputs/**/*.png
 
 # Keep folder placeholders
 !/outputs/**/.gitkeep
-# Generated datasets
-/dataset/raw/*.csv
-/dataset/processed/*.csvbackend/data/*.db
-
-# Local SQLite databases
-/backend/data/*.db

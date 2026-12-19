@@ -1,70 +1,61 @@
-# AeroTwin Forward Prediction API Contract
+# AeroTwin Prediction API Contract
 
-**Owner:** Sai Ram (`sairam` branch)
-**Review date:** 19 December 2026
-**Status:** Implementation reviewed; team sign-off pending
-**API version:** v1
+## 1. Purpose
 
----
+This document defines the request and response contract for AeroTwin's backend prediction API.
 
-## 1. Scope and Implemented Endpoints
+It covers:
 
-The backend provides forward temperature predictions for ordered
-coordinates `(x, y, z, t)` and simulation-run history.
+- Single-point prediction.
+- Batch prediction.
+- Input fields and units.
+- Validation rules.
+- Success and error responses.
+- Real-model and mock-mode identification.
 
-| Method | Endpoint | Purpose | Status |
-|---|---|---|---|
-| GET | `/health` | Service and model readiness | Implemented |
-| POST | `/api/v1/predict` | Single-point or batch prediction | Implemented |
-| POST | `/api/v1/runs` | Save simulation-run metadata and data | Implemented |
-| GET | `/api/v1/runs` | List recent saved runs | Implemented |
-| GET | `/api/v1/runs/{run_id}` | Retrieve one saved run | Implemented |
+## 2. Implemented Endpoints
 
-Selected-timestamp prediction and inverse conductivity endpoints are
-not currently registered in the backend application.
-
----
-
-## 2. Scientific Conventions and Units
-
-The prediction input order is:
-
-`[x, y, z, t]`
-
-| Field | Meaning | Unit |
+| Method | Endpoint | Purpose |
 |---|---|---|
-| `x` | Spatial coordinate along X | metres (m) |
-| `y` | Spatial coordinate along Y | metres (m) |
-| `z` | Spatial coordinate along Z | metres (m) |
-| `t` | Simulation time | seconds (s) |
-| `temperature_k` | Predicted absolute temperature | Kelvin (K) |
+| GET | `/health` | Backend and model health |
+| POST | `/api/v1/predict` | Single or batch temperature prediction |
+| POST | `/api/v1/runs` | Create a stored prediction run |
+| GET | `/api/v1/runs` | List prediction runs |
+| GET | `/api/v1/runs/{run_id}` | Retrieve a prediction run |
 
-The simulation time window is `[0.0, 10.0]` seconds.
+This document focuses on `/api/v1/predict`.
 
-The API validator currently enforces these spatial bounds when
-`options.enforce_domain_bounds` is true:
+## 3. Input Contract
 
-| Axis | Minimum | Maximum |
+The prediction model accepts four input values.
+
+| Field | Description | Unit |
+|---|---|---|
+| `x` | X coordinate | m |
+| `y` | Y coordinate | m |
+| `z` | Z coordinate | m |
+| `t` | Time | s |
+
+### 3.1 Accepted coordinate bounds
+
+The API validation layer enforces these coordinate limits when `enforce_domain_bounds` is enabled.
+
+| Field | Minimum | Maximum |
 |---|---:|---:|
-| x | -0.0670455 m | 0.001000 m |
-| y | -0.0009973 m | 0.038000 m |
-| z | 0.000000 m | 0.020000 m |
+| `x` | -0.0670455 | 0.001 |
+| `y` | -0.0009973 | 0.038 |
+| `z` | 0 | 0.020 |
+| `t` | 0 | 10 |
 
-The physical benchmark adapter has its own checkpoint coordinate
-bounds. The small minimum-bound difference between the API validator
-and adapter is recorded as an outstanding integration issue.
+All values must be finite numeric values. Boolean values are not accepted as numeric inputs.
 
-The inference manager checks that predictions are finite and within
-the broad sanity range `[200, 2000] K`. The physical benchmark adapter
-also enforces its model output range `[300, 1300] K`.
+The API validation bounds are defined by the backend validation layer. The physical benchmark adapter has its own input-domain limits, so the two should not be assumed to be identical.
 
----
+### 3.2 Single prediction request
 
-## 3. Prediction Request
+**Endpoint:** `POST /api/v1/predict`
 
-`POST /api/v1/predict` accepts a JSON object in one of two formats.
-
-### 3.1 Single-point request
+Example:
 
 ```json
 {
@@ -73,9 +64,11 @@ also enforces its model output range `[300, 1300] K`.
   "z": 0.01,
   "t": 2.5
 }
-### 3.2 Batch request
+```
 
-A batch request sends multiple coordinate points in a single API call.
+### 3.3 Batch prediction request
+
+The API also accepts a `coordinates` array.
 
 ```json
 {
@@ -94,3 +87,232 @@ A batch request sends multiple coordinate points in a single API call.
     }
   ]
 }
+```
+
+The maximum accepted batch size is 20,000 coordinate records.
+
+The single-coordinate fields and `coordinates` array must not be supplied together.
+
+### 3.4 Optional request options
+
+The API supports an optional `options` object.
+
+| Option | Type | Default | Purpose |
+|---|---|---|---|
+| `allow_mock` | Boolean | `true` | Allows mock fallback when supported by the serving configuration |
+| `enforce_domain_bounds` | Boolean | `true` | Enables coordinate-domain validation |
+
+Example:
+
+```json
+{
+  "x": -0.03,
+  "y": 0.015,
+  "z": 0.01,
+  "t": 2.5,
+  "options": {
+    "allow_mock": false,
+    "enforce_domain_bounds": true
+  }
+}
+```
+
+Unknown fields and invalid option types are rejected.
+
+## 4. Successful Response
+
+A successful prediction returns:
+
+- `status`: request result.
+- `mode`: prediction mode, such as `single` or `batch`.
+- `count`: number of predictions.
+- `is_mock`: indicates whether mock fallback was used.
+- `predictions`: prediction records.
+- `model`: model-serving metadata.
+
+### 4.1 Single prediction response
+
+Example based on local real-model verification:
+
+```json
+{
+  "status": "success",
+  "mode": "single",
+  "count": 1,
+  "is_mock": false,
+  "predictions": [
+    {
+      "x": -0.03,
+      "y": 0.015,
+      "z": 0.01,
+      "t": 2.5,
+      "temperature_k": 994.6711391210556
+    }
+  ],
+  "model": {
+    "state": "ready",
+    "mode": "real",
+    "checkpoint": "aerotwin_physical_benchmark.pth",
+    "device": "cpu",
+    "version": "physical-benchmark-v2"
+  }
+}
+```
+
+### 4.2 Batch prediction response
+
+Example based on local real-model verification:
+
+```json
+{
+  "status": "success",
+  "mode": "batch",
+  "count": 2,
+  "is_mock": false,
+  "predictions": [
+    {
+      "x": -0.03,
+      "y": 0.015,
+      "z": 0.01,
+      "t": 2.5,
+      "temperature_k": 994.6711391210556
+    },
+    {
+      "x": -0.02,
+      "y": 0.01,
+      "z": 0.01,
+      "t": 5.0,
+      "temperature_k": 897.3217114806175
+    }
+  ],
+  "model": {
+    "state": "ready",
+    "mode": "real",
+    "checkpoint": "aerotwin_physical_benchmark.pth",
+    "device": "cpu",
+    "version": "physical-benchmark-v2"
+  }
+}
+```
+
+The values above are observed local verification results. They are examples, not guaranteed outputs for other checkpoints or model versions.
+
+## 5. Temperature Output
+
+The prediction field is:
+
+`temperature_k`
+
+The unit is Kelvin (K).
+
+The physical benchmark adapter converts normalized model output into temperature using:
+
+`temperature_k = 800 + 500 × normalized_temperature`
+
+The physical benchmark output range is 300–1300 K.
+
+## 6. Error Responses
+
+Errors use a consistent JSON structure:
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Request validation failed",
+    "details": {}
+  }
+}
+```
+
+### 6.1 Error status codes
+
+| HTTP status | Error code | Meaning |
+|---|---|---|
+| 400 | `BAD_REQUEST` | Invalid request structure |
+| 422 | `VALIDATION_ERROR` | Invalid input values or failed validation |
+| 503 | `MODEL_UNAVAILABLE` | Model is unavailable for inference |
+| 500 | `INFERENCE_ERROR` | Prediction execution failed |
+| 500 | `INTERNAL_ERROR` | Unexpected internal server error |
+
+The exact `message` and `details` depend on the error condition.
+
+### 6.2 Validation conditions
+
+The API rejects requests containing:
+
+- Missing required coordinate values.
+- Non-numeric coordinate values.
+- Boolean coordinate values.
+- NaN or infinite values.
+- Coordinates outside the enforced domain bounds.
+- Invalid time values.
+- Both single-point fields and a `coordinates` array.
+- Empty or oversized batches.
+- Unsupported extra request fields.
+- Invalid option values.
+
+## 7. Real Model and Mock Fallback
+
+Clients must use `is_mock` to distinguish real inference from mock fallback.
+
+| Field | Real inference | Mock fallback |
+|---|---|---|
+| `is_mock` | `false` | `true` |
+| `mode` | `real` | `mock` |
+| Model source | Configured trained checkpoint | Fallback implementation |
+
+Real-model verification must confirm that the model is ready, the reported mode is real, and `is_mock` is false.
+
+Mock fallback tests must be reported separately from trained-model inference tests.
+
+## 8. Local Integration Verification
+
+The following checks were completed during the Week 2 backend integration review:
+
+| Check | Observed result |
+|---|---|
+| Health endpoint | `ok` |
+| Model state | `ready` |
+| Serving mode | `real` |
+| Checkpoint | `aerotwin_physical_benchmark.pth` |
+| Device | `cpu` |
+| Single prediction | Successful |
+| Batch prediction | Successful |
+| Mock indicator | `false` |
+
+The local single prediction returned `994.6711391210556 K`.
+
+The two-record batch returned `994.6711391210556 K` and `897.3217114806175 K`.
+
+## 9. Integration Notes and Outstanding Work
+
+- Frontend clients should use the request and response structures documented here.
+- Prediction temperature must be displayed with Kelvin units.
+- Clients should handle non-success HTTP responses using the documented error envelope.
+- Clients should inspect `is_mock` before treating a result as trained-model output.
+- Batch requests must respect the 20,000-record limit.
+- The backend currently registers health, prediction, and run-management routes.
+- Timestamp and inverse-problem routes are not currently registered.
+- Model accuracy and physical validity require separate evaluation against suitable reference data.
+- Full-suite test results must be recorded separately from targeted integration test results.
+
+## 10. Ownership
+
+Backend integration, API validation, prediction serving, and documentation are part of the backend integration work.
+
+Training ownership remains with the model owner, Shafi. Training changes and checkpoint-generation changes should be coordinated with the model owner.
+
+Frontend integration should follow this API contract.
+
+---
+
+**Document:** AeroTwin Prediction API Contract
+
+**API endpoint:** `/api/v1/predict`
+
+**Output unit:** Kelvin (K)
+
+**Verified serving mode:** Real inference
+
+**Verified device:** CPU
