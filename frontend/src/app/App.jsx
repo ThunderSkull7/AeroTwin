@@ -14,6 +14,7 @@ import {
   MOCK_TEMPERATURE_PARTIAL_INVALID,
 } from '../features/analytics/mockTemperatureChartData.js'
 import ThreeViewport from '../features/viewer/ThreeViewport'
+import TimePlaybackBar from '../features/playback/TimePlaybackBar'
 import { TURBO_GRADIENT } from '../features/viewer/colormap'
 import { getLegendDisplayState } from '../features/viewer/temperatureMapping.js'
 import {
@@ -60,6 +61,12 @@ export default function App() {
   const [devStatus, setDevStatus] = useState('waiting')
   const [devDatasetKey, setDevDatasetKey] = useState('empty')
   const [viewerTemperatureRange, setViewerTemperatureRange] = useState(null)
+  const [playbackTime, setPlaybackTime] = useState(Number(INITIAL_INPUT.t))
+  const [playbackViewer, setPlaybackViewer] = useState({
+    status: 'loading',
+    loadedTimeS: null,
+    errorMessage: '',
+  })
   const [loading, setLoading] = useState(false)
   const [sweepLoading, setSweepLoading] = useState(false)
   const [historyLoading, setHistoryLoading] = useState(false)
@@ -295,9 +302,18 @@ export default function App() {
           </div>
 
           <ThreeViewport
-            timeSeconds={Number(input.t)}
+            timeSeconds={playbackTime}
             refreshKey={mappingKey}
             onTemperatureRangeChange={setViewerTemperatureRange}
+            onPlaybackStateChange={setPlaybackViewer}
+          />
+
+          <TimePlaybackBar
+            selectedTimeS={playbackTime}
+            displayedTimeS={playbackViewer.loadedTimeS}
+            viewerStatus={playbackViewer.status}
+            viewerError={playbackViewer.errorMessage}
+            onChangeTime={setPlaybackTime}
           />
         </section>
 

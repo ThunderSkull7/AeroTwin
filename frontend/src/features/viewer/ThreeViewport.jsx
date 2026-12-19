@@ -34,6 +34,7 @@ export default function ThreeViewport({
   timeSeconds = 5,
   refreshKey = 0,
   onTemperatureRangeChange,
+  onPlaybackStateChange,
 }) {
   const containerRef = useRef(null)
   const cameraRef = useRef(null)
@@ -208,6 +209,11 @@ export default function ThreeViewport({
 
         const totalBatches = Math.ceil(count / BATCH_SIZE)
         setMessage(`Calculating temperatures (0/${totalBatches} batches)...`)
+        onPlaybackStateChange?.({
+          status: 'loading',
+          loadedTimeS: null,
+          errorMessage: '',
+        })
 
         const { temperatures } = await predictMeshTemperaturesInBatches({
           coordinates,
@@ -252,6 +258,11 @@ export default function ThreeViewport({
         onTemperatureRangeChange?.({ min, max })
         setProgress(100)
         setStatus('ready')
+        onPlaybackStateChange?.({
+          status: 'ready',
+          loadedTimeS: timeSeconds,
+          errorMessage: '',
+        })
         setMessage(
           `Real PINN temperature map loaded · ${count.toLocaleString()} vertices · ${timeSeconds} s`,
         )
@@ -272,6 +283,11 @@ export default function ThreeViewport({
         onTemperatureRangeChange?.(null)
         setStatus('error')
         const detail = error.message || 'Failed to generate temperature map.'
+        onPlaybackStateChange?.({
+          status: 'error',
+          loadedTimeS: null,
+          errorMessage: detail,
+        })
         setMessage(getViewerUnavailableMessage(detail, Boolean(mesh)))
       }
     }
