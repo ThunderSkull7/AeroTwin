@@ -132,6 +132,16 @@ export default function ThreeViewport({
         setTemperatureRange(null)
         setMessage('Loading turbine blade geometry...')
 
+        const requestedTime = clamp(
+          Number.isFinite(Number(timeSeconds)) ? Number(timeSeconds) : 5,
+          0,
+          10,
+        )
+        onPlaybackStateChange?.({
+          status: 'loading',
+          loadedTimeS: null,
+          errorMessage: '',
+        })
         const loader = new STLLoader()
 
         try {
@@ -203,17 +213,12 @@ export default function ThreeViewport({
             x: clamp(originalPositions[i * 3], ...BOUNDS.x),
             y: clamp(originalPositions[i * 3 + 1], ...BOUNDS.y),
             z: clamp(originalPositions[i * 3 + 2], ...BOUNDS.z),
-            t: clamp(Number(timeSeconds), 0, 10),
+            t: requestedTime,
           })
         }
 
         const totalBatches = Math.ceil(count / BATCH_SIZE)
         setMessage(`Calculating temperatures (0/${totalBatches} batches)...`)
-        onPlaybackStateChange?.({
-          status: 'loading',
-          loadedTimeS: null,
-          errorMessage: '',
-        })
 
         const { temperatures } = await predictMeshTemperaturesInBatches({
           coordinates,
@@ -260,11 +265,11 @@ export default function ThreeViewport({
         setStatus('ready')
         onPlaybackStateChange?.({
           status: 'ready',
-          loadedTimeS: timeSeconds,
+          loadedTimeS: requestedTime,
           errorMessage: '',
         })
         setMessage(
-          `Real PINN temperature map loaded · ${count.toLocaleString()} vertices · ${timeSeconds} s`,
+          `Real PINN temperature map loaded · ${count.toLocaleString()} vertices · ${requestedTime} s`,
         )
       } catch (error) {
         if (disposed || error.name === 'AbortError') return
