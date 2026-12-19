@@ -1,7 +1,9 @@
 import { sampleTurboRgb } from './colormap.js'
 
-export const DEFAULT_TEMP_MIN_K = 300
-export const DEFAULT_TEMP_MAX_K = 1300
+export const TEMP_VALIDITY_LIMITS_K = Object.freeze({ min: 200, max: 2000 })
+export const TEMP_COLOR_SCALE_K = Object.freeze({ min: 300, max: 1300 })
+export const DEFAULT_TEMP_MIN_K = TEMP_COLOR_SCALE_K.min
+export const DEFAULT_TEMP_MAX_K = TEMP_COLOR_SCALE_K.max
 
 function isValidFiniteNumber(value) {
   return typeof value === 'number' && Number.isFinite(value)
@@ -43,9 +45,9 @@ function isValidRange(range) {
 export function validateTemperatureSamples(
   temperatures,
   expectedCount,
-  authoritativeRange = null,
+  validityLimits = TEMP_VALIDITY_LIMITS_K,
 ) {
-  const hasAuthRange = isValidRange(authoritativeRange)
+  const limits = isValidRange(validityLimits) ? validityLimits : TEMP_VALIDITY_LIMITS_K
   const targetCount = Number.isInteger(expectedCount) && expectedCount > 0 ? expectedCount : 0
 
   if (targetCount <= 0) {
@@ -56,8 +58,8 @@ export function validateTemperatureSamples(
       invalidCount: 0,
       outOfRangeCount: 0,
       expectedCount: targetCount,
-      min: hasAuthRange ? authoritativeRange.min : null,
-      max: hasAuthRange ? authoritativeRange.max : null,
+      min: null,
+      max: null,
       reason: 'Mesh has no vertices to color.',
     }
   }
@@ -74,8 +76,8 @@ export function validateTemperatureSamples(
       invalidCount: 0,
       outOfRangeCount: 0,
       expectedCount: targetCount,
-      min: hasAuthRange ? authoritativeRange.min : null,
-      max: hasAuthRange ? authoritativeRange.max : null,
+      min: null,
+      max: null,
       reason: 'No temperature prediction available yet.',
     }
   }
@@ -96,24 +98,13 @@ export function validateTemperatureSamples(
     if (value < computedMin) computedMin = value
     if (value > computedMax) computedMax = value
 
-    if (
-      hasAuthRange &&
-      (value < authoritativeRange.min || value > authoritativeRange.max)
-    ) {
+    if (value < limits.min || value > limits.max) {
       outOfRangeCount += 1
     }
   }
 
-  const legendMin = hasAuthRange
-    ? authoritativeRange.min
-    : validCount > 0
-      ? computedMin
-      : null
-  const legendMax = hasAuthRange
-    ? authoritativeRange.max
-    : validCount > 0
-      ? computedMax
-      : null
+  const legendMin = validCount > 0 ? computedMin : null
+  const legendMax = validCount > 0 ? computedMax : null
 
   if (temperatures.length !== targetCount) {
     return {
@@ -137,8 +128,8 @@ export function validateTemperatureSamples(
       invalidCount,
       outOfRangeCount,
       expectedCount: targetCount,
-      min: hasAuthRange ? authoritativeRange.min : null,
-      max: hasAuthRange ? authoritativeRange.max : null,
+      min: null,
+      max: null,
       reason: `All ${invalidCount} temperature values are invalid.`,
     }
   }
@@ -146,7 +137,11 @@ export function validateTemperatureSamples(
   if (invalidCount > 0 || outOfRangeCount > 0) {
     const parts = []
     if (invalidCount > 0) parts.push(`${invalidCount} invalid`)
-    if (outOfRangeCount > 0) parts.push(`${outOfRangeCount} out-of-range`)
+    if (outOfRangeCount > 0) {
+      parts.push(
+        `${outOfRangeCount} out-of-range (valid limits ${limits.min}–${limits.max} K)`,
+      )
+    }
     return {
       status: 'partial',
       valid: false,
@@ -181,21 +176,21 @@ export function validateTemperatureSamples(
 export function buildVertexColorBuffer(
   temperatures,
   expectedCount,
-  minTemp = DEFAULT_TEMP_MIN_K,
-  maxTemp = DEFAULT_TEMP_MAX_K,
-  authoritativeRange = null,
+  minTemp = TEMP_COLOR_SCALE_K.min,
+  maxTemp = TEMP_COLOR_SCALE_K.max,
+  validityLimits = TEMP_VALIDITY_LIMITS_K,
 ) {
   const validation = validateTemperatureSamples(
     temperatures,
     expectedCount,
-    authoritativeRange,
+    validityLimits,
   )
   if (validation.status !== 'valid') {
     throw new Error(validation.reason || 'Temperature prediction unavailable.')
   }
 
-  const scaleMin = authoritativeRange ? validation.min : minTemp
-  const scaleMax = authoritativeRange ? validation.max : maxTemp
+  const scaleMin = minTemp
+  const scaleMax = maxTemp
   const colors = new Float32Array(expectedCount * 3)
 
   for (let i = 0; i < expectedCount; i++) {

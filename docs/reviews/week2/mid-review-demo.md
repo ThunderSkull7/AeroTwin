@@ -46,9 +46,9 @@ npm run demo
 1. **Open dashboard:** `http://localhost:5173` loads with `Backend connected` and neutral/ready 3D viewport.
 2. **Show blade:** Point out `turbine_blade.stl` (4,720 triangles / 14,160 vertices) centered in `#302D2A` viewport.
 3. **Rotate / zoom:** Orbit and zoom with mouse; click `Reset view` to restore default framing.
-4. **Explain heatmap & legend:** Show Turbo colour scale and note `300–1300 K` is an unconfirmed default range.
+4. **Explain heatmap & legend:** Show Turbo colour scale (`300–1300 K` standard operation range) and note validity limits are `200–2000 K`.
 5. **Show chart & model status:** Run `Run Simulation` to plot the 11-point `Time (s)` vs `Temperature (K)` sweep and show `ModelStatusPanel` (`available` / `live`).
-6. **State limitations honestly:** Note `P5` (unconfirmed legend range), `P10` (no component DOM tests), and `P12` (no dev UI fixture for invalid 3D arrays).
+6. **State limitations honestly:** Note `P10` (no component DOM tests), `P12` (no dev UI fixture for invalid 3D arrays), `P19` (`colormap.js` clamps `200–300` / `1300–2000 K` to end stops), and `P20` (`/health` omits version fields).
 
 ## 5. Data Provenance
 
@@ -56,9 +56,11 @@ npm run demo
 | --- | --- | --- |
 | Live `temperature_k` | `POST /api/v1/predict` (`AEROTWIN_MODEL_PATH` loaded) | Live PINN output |
 | `AnalyticsDevSwitcher` datasets | `mockTemperatureChartData.js` | Mock (`DEV` only; excluded from `npm run build` / `npm run demo`) |
-| `Time (s)` / `Temperature (K)` axes | `DEFAULT_CHART_CONFIG` in `chartData.js` | Confirmed by Shahab; pending Shafi/Samarth owner sign-off |
-| Legend `300–1300 K` | `DEFAULT_TEMP_MIN_K` / `DEFAULT_TEMP_MAX_K` | Unconfirmed default (`Colour scale (default range, pending confirmation)`) |
-| Chart fixed point `(-0.0330225, 0.0185015, 0.01)` | `INITIAL_INPUT` in `App.jsx` | Physical meaning pending Shafi confirmation |
+| `Time (s)` / `Temperature (K)` axes | `DEFAULT_CHART_CONFIG` in `chartData.js` | Confirmed by team (`0–10 s`, `K`) |
+| Validity limits `200–2000 K` | `TEMP_VALIDITY_LIMITS_K` in `temperatureMapping.js` | Confirmed by team (separate from colour scale) |
+| Standard colour scale `300–1300 K` | `TEMP_COLOR_SCALE_K` in `temperatureMapping.js` | Confirmed by team (`Colour scale: standard operation range (300–1300 K)`) |
+| Versions (`0.1.0` / `physical-benchmark-v2`) | Team-agreed (`docs/api-contract-v1.md`) | `GET /health` omits both; `POST /api/v1/predict` returns `model.version` |
+| Chart fixed point `(-0.0330225, 0.0185015, 0.01)` | `INITIAL_INPUT` in `App.jsx` | Physical meaning & chart-vs-blade value difference pending Shafi |
 
 ## 6. Evidence Checklist for Shahab (`docs/reviews/week2/`)
 

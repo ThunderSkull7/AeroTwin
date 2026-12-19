@@ -4,9 +4,12 @@ import ModelStatusPanel from '../features/analytics/ModelStatusPanel'
 import TemperatureChart from '../features/analytics/TemperatureChart'
 import {
   DEFAULT_CHART_CONFIG,
+  SIMULATION_TIME_MAX_S,
+  SIMULATION_TIME_MIN_S,
   buildTimeSweepCoordinates,
   getLiveAnalyticsState,
   mapPredictionToChartPoints,
+  validateSimulationTime,
 } from '../features/analytics/chartData.js'
 import {
   MOCK_TEMPERATURE_EMPTY,
@@ -16,7 +19,10 @@ import {
 import ThreeViewport from '../features/viewer/ThreeViewport'
 import TimePlaybackBar from '../features/playback/TimePlaybackBar'
 import { TURBO_GRADIENT } from '../features/viewer/colormap'
-import { getLegendDisplayState } from '../features/viewer/temperatureMapping.js'
+import {
+  TEMP_COLOR_SCALE_K,
+  getLegendDisplayState,
+} from '../features/viewer/temperatureMapping.js'
 import {
   buildRunSavePayload,
   fetchHealth,
@@ -144,6 +150,13 @@ export default function App() {
 
     if (Object.values(coordinates).some((value) => !Number.isFinite(value))) {
       setError('Enter valid numeric values for every coordinate.')
+      setLoading(false)
+      return
+    }
+
+    const timeCheck = validateSimulationTime(coordinates.t)
+    if (!timeCheck.valid) {
+      setError(timeCheck.error)
       setLoading(false)
       return
     }
@@ -332,8 +345,15 @@ export default function App() {
             </div>
 
             <div className="model-row">
-              <span>Version</span>
-              <strong>{model?.version || 'Unknown'}</strong>
+              <span>Backend version</span>
+              <strong>{health?.version || 'Not reported by backend'}</strong>
+            </div>
+
+            <div className="model-row">
+              <span>Model version</span>
+              <strong>
+                {model?.version || prediction?.model?.version || 'Not reported by backend'}
+              </strong>
             </div>
 
             <div className="model-row">
@@ -368,7 +388,7 @@ export default function App() {
                   <span>{legendState.maxText}</span>
                 </div>
                 <p className="legend-note">
-                  Colour scale (default range, pending confirmation)
+                  Colour scale: standard operation range ({TEMP_COLOR_SCALE_K.min}–{TEMP_COLOR_SCALE_K.max} K)
                 </p>
               </>
             ) : (
@@ -439,6 +459,8 @@ export default function App() {
                   <input
                     type="number"
                     step="any"
+                    min={key === 't' ? SIMULATION_TIME_MIN_S : undefined}
+                    max={key === 't' ? SIMULATION_TIME_MAX_S : undefined}
                     name={key}
                     value={value}
                     onChange={updateInput}
