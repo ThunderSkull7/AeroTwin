@@ -26,7 +26,10 @@ TEMPERATURE_SANITY_MAX_K = 2000.0
 AdapterLoader = Callable[[Path, str], BaseModelAdapter]
 
 
-def _default_checkpoint_loader(checkpoint_path: Path, device: str) -> BaseModelAdapter:
+def _default_checkpoint_loader(
+    checkpoint_path: Path,
+    device: str,
+) -> BaseModelAdapter:
     """Create the adapter for the AeroTwin physical benchmark checkpoint."""
     return PhysicalBenchmarkAdapter(
         checkpoint_path=checkpoint_path,
@@ -60,12 +63,21 @@ class ModelManager:
 
     @property
     def state(self) -> ModelState:
-        return self._state
+        """Return the current lifecycle state."""
+        with self._lock:
+            return self._state
 
-    def load_model(self, model_path: str | Path | None = None) -> ModelStatus:
+    def load_model(
+        self,
+        model_path: str | Path | None = None,
+    ) -> ModelStatus:
         """Load the configured model, capturing failures without crashing."""
         with self._lock:
-            target = Path(model_path) if model_path is not None else self._model_path
+            target = (
+                Path(model_path)
+                if model_path is not None
+                else self._model_path
+            )
 
             if target is None:
                 self._state = ModelState.NOT_LOADED
@@ -150,57 +162,58 @@ class ModelManager:
         coordinates: Sequence[Sequence[float]],
         allow_mock: bool | None = None,
     ) -> InferenceResult:
-        """Run real benchmark inference or an explicitly allowed mock fallback."""
-        use_mock_fallback = (
-            self._allow_mock_fallback
-            if allow_mock is None
-            else allow_mock
-        )
-
-        if self._state == ModelState.READY and self._adapter is not None:
-            adapter = self._adapter
-            raw_outputs = self._run_adapter(adapter, coordinates)
-
-            return InferenceResult(
-                temperatures_k=raw_outputs,
-                is_mock=adapter.is_mock,
-                model_status=self.get_status(),
+        """Run inference safely while preventing concurrent model reloads."""
+        with self._lock:
+            use_mock_fallback = (
+                self._allow_mock_fallback
+                if allow_mock is None
+                else allow_mock
             )
 
-        if use_mock_fallback:
-            raw_outputs = self._run_adapter(
-                self._mock_adapter,
-                coordinates,
-            )
+            if self._state == ModelState.READY and self._adapter is not None:
+                adapter = self._adapter
+                raw_outputs = self._run_adapter(adapter, coordinates)
+
+                return InferenceResult(
+                    temperatures_k=raw_outputs,
+                    is_mock=adapter.is_mock,
+                    model_status=self.get_status(),
+                )
+
+            if use_mock_fallback:
+                raw_outputs = self._run_adapter(
+                    self._mock_adapter,
+                    coordinates,
+                )
+
+                status = ModelStatus(
+                    state=self._state,
+                    mode="mock",
+                    checkpoint=checkpoint_name_or_none(self._model_path),
+                    device=self._device,
+                    version=self._mock_adapter.status().version,
+                    error_message=self._error_message,
+                )
+
+                return InferenceResult(
+                    temperatures_k=raw_outputs,
+                    is_mock=True,
+                    model_status=status,
+                )
 
             status = ModelStatus(
                 state=self._state,
-                mode="mock",
+                mode="unavailable",
                 checkpoint=checkpoint_name_or_none(self._model_path),
                 device=self._device,
-                version=self._mock_adapter.status().version,
+                version=None,
                 error_message=self._error_message,
             )
 
-            return InferenceResult(
-                temperatures_k=raw_outputs,
-                is_mock=True,
-                model_status=status,
+            raise ModelUnavailableError(
+                "Trained PINN model is not ready and mock inference is disabled.",
+                status=status,
             )
-
-        status = ModelStatus(
-            state=self._state,
-            mode="unavailable",
-            checkpoint=checkpoint_name_or_none(self._model_path),
-            device=self._device,
-            version=None,
-            error_message=self._error_message,
-        )
-
-        raise ModelUnavailableError(
-            "Trained PINN model is not ready and mock inference is disabled.",
-            status=status,
-        )
 
     def _run_adapter(
         self,
@@ -236,11 +249,16 @@ class ModelManager:
                     f"Inference produced non-finite temperature at index {index}."
                 )
 
-            if not TEMPERATURE_SANITY_MIN_K <= temperature <= TEMPERATURE_SANITY_MAX_K:
+            if not (
+                TEMPERATURE_SANITY_MIN_K
+                <= temperature
+                <= TEMPERATURE_SANITY_MAX_K
+            ):
                 raise InferenceExecutionError(
                     f"Inference produced out-of-range temperature "
                     f"({temperature} K) at index {index}; expected "
-                    f"[{TEMPERATURE_SANITY_MIN_K}, {TEMPERATURE_SANITY_MAX_K}] K."
+                    f"[{TEMPERATURE_SANITY_MIN_K}, "
+                    f"{TEMPERATURE_SANITY_MAX_K}] K."
                 )
 
             validated.append(temperature)
