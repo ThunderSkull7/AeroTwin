@@ -10,6 +10,11 @@
  * }} ChartConfig
  */
 
+import { TEMP_VALIDITY_LIMITS_K } from '../viewer/temperatureMapping.js'
+
+export const SIMULATION_TIME_MIN_S = 0
+export const SIMULATION_TIME_MAX_S = 10
+
 export const DEFAULT_CHART_CONFIG = Object.freeze({
   xField: 't',
   xLabel: 'Time',
@@ -21,6 +26,40 @@ export const DEFAULT_CHART_CONFIG = Object.freeze({
 
 function isFiniteNumber(value) {
   return typeof value === 'number' && Number.isFinite(value)
+}
+
+function isWithinValidityLimits(value) {
+  return (
+    isFiniteNumber(value) &&
+    value >= TEMP_VALIDITY_LIMITS_K.min &&
+    value <= TEMP_VALIDITY_LIMITS_K.max
+  )
+}
+
+export function validateSimulationTime(value) {
+  if (typeof value === 'boolean' || value === null || value === undefined || value === '') {
+    return {
+      valid: false,
+      value: null,
+      error: `Time must be between ${SIMULATION_TIME_MIN_S} and ${SIMULATION_TIME_MAX_S} s.`,
+    }
+  }
+  const num = Number(value)
+  if (!Number.isFinite(num)) {
+    return {
+      valid: false,
+      value: null,
+      error: `Time must be between ${SIMULATION_TIME_MIN_S} and ${SIMULATION_TIME_MAX_S} s.`,
+    }
+  }
+  if (num < SIMULATION_TIME_MIN_S || num > SIMULATION_TIME_MAX_S) {
+    return {
+      valid: false,
+      value: num,
+      error: `Time must be between ${SIMULATION_TIME_MIN_S} and ${SIMULATION_TIME_MAX_S} s (received ${num} s).`,
+    }
+  }
+  return { valid: true, value: num, error: null }
 }
 
 /**
@@ -70,7 +109,7 @@ export function prepareChartData(rawData) {
         item != null &&
         typeof item === 'object' &&
         isFiniteNumber(item.x) &&
-        isFiniteNumber(item.y)
+        isWithinValidityLimits(item.y)
       ) {
         points.push({ x: item.x, y: item.y })
       } else {
@@ -106,7 +145,7 @@ export function prepareChartData(rawData) {
     for (let i = 0; i < rawData.x.length; i++) {
       const x = rawData.x[i]
       const y = rawData.y[i]
-      if (isFiniteNumber(x) && isFiniteNumber(y)) {
+      if (isFiniteNumber(x) && isWithinValidityLimits(y)) {
         points.push({ x, y })
       } else {
         invalidCount += 1
