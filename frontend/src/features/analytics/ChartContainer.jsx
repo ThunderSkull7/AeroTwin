@@ -47,7 +47,7 @@ export default function ChartContainer({
         )}
         {!pendingNote && unitText && (
           <span className="chart-unit-note">
-            Axes: {xLabel} / {yLabel} ({unitText})
+            Axes: {xLabel} / {yLabel}
           </span>
         )}
       </div>
