@@ -99,3 +99,24 @@ test('predictMeshTemperaturesInBatches batches coordinates and reports progress'
   assert.deepEqual(Array.from(res.temperatures), [400, 410, 400])
   assert.deepEqual(progressCalls, [67, 100])
 })
+
+
+test('buildRunSavePayload builds equal-length coordinates and predictions for single-point run', async () => {
+  const { buildRunSavePayload } = await import('./predictionApi.js')
+  const coord = { x: -0.0330225, y: 0.0185015, z: 0.01, t: 5 }
+  const singlePrediction = {
+    predictions: [{ x: -0.0330225, y: 0.0185015, z: 0.01, t: 5, temperature_k: 971.04 }],
+    model: { name: 'AeroTwinModel', inference_mode: 'real' },
+  }
+  const payload = buildRunSavePayload({
+    label: '  Test Run  ',
+    coordinates: coord,
+    prediction: singlePrediction,
+    durationMs: 12.5,
+  })
+  assert.equal(payload.label, 'Test Run')
+  assert.equal(payload.coordinates.length, 1)
+  assert.equal(payload.predictions.length, 1)
+  assert.equal(payload.coordinates[0].t, 5)
+  assert.equal(payload.predictions[0].temperature_k, 971.04)
+})

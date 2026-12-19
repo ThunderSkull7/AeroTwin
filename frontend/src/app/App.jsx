@@ -2,16 +2,23 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
 import ModelStatusPanel from '../features/analytics/ModelStatusPanel'
 import TemperatureChart from '../features/analytics/TemperatureChart'
-import { DEFAULT_CHART_CONFIG } from '../features/analytics/chartData.js'
+import {
+  DEFAULT_CHART_CONFIG,
+  buildTimeSweepCoordinates,
+  getLiveAnalyticsState,
+  mapPredictionToChartPoints,
+} from '../features/analytics/chartData.js'
 import {
   MOCK_TEMPERATURE_EMPTY,
   MOCK_TEMPERATURE_NORMAL,
   MOCK_TEMPERATURE_PARTIAL_INVALID,
 } from '../features/analytics/mockTemperatureChartData.js'
 import ThreeViewport from '../features/viewer/ThreeViewport'
+import TimePlaybackBar from '../features/playback/TimePlaybackBar'
 import { TURBO_GRADIENT } from '../features/viewer/colormap'
 import { getLegendDisplayState } from '../features/viewer/temperatureMapping.js'
 import {
+  buildRunSavePayload,
   fetchHealth,
   getApiBaseUrl,
   requestPrediction,
@@ -48,18 +55,35 @@ export default function App() {
   const [input, setInput] = useState(INITIAL_INPUT)
   const [health, setHealth] = useState(null)
   const [prediction, setPrediction] = useState(null)
+  const [sweepPrediction, setSweepPrediction] = useState(null)
   const [history, setHistory] = useState([])
   const [selectedRun, setSelectedRun] = useState(null)
   const [devStatus, setDevStatus] = useState('waiting')
   const [devDatasetKey, setDevDatasetKey] = useState('empty')
   const [viewerTemperatureRange, setViewerTemperatureRange] = useState(null)
-  const legendState = getLegendDisplayState(viewerTemperatureRange)
+  const [playbackTime, setPlaybackTime] = useState(Number(INITIAL_INPUT.t))
+  const [playbackViewer, setPlaybackViewer] = useState({
+    status: 'loading',
+    loadedTimeS: null,
+    errorMessage: '',
+  })
   const [loading, setLoading] = useState(false)
+  const [sweepLoading, setSweepLoading] = useState(false)
   const [historyLoading, setHistoryLoading] = useState(false)
   const [error, setError] = useState('')
+  const [sweepError, setSweepError] = useState('')
   const [saveMessage, setSaveMessage] = useState('')
   const [mappingKey, setMappingKey] = useState(0)
   const [label, setLabel] = useState('AeroTwin Simulation')
+  const legendState = getLegendDisplayState(viewerTemperatureRange)
+  const liveAnalytics = getLiveAnalyticsState({ loading, error, prediction })
+  const useDevMock = import.meta.env.DEV && devDatasetKey !== 'empty'
+  const analyticsStatus = useDevMock ? devStatus : liveAnalytics.status
+  const analyticsDataSource = useDevMock ? 'mock' : liveAnalytics.dataSource
+  const analyticsError = useDevMock ? undefined : liveAnalytics.errorMessage
+  const analyticsChartData = useDevMock
+    ? MOCK_DATASETS[devDatasetKey]
+    : mapPredictionToChartPoints(sweepPrediction, DEFAULT_CHART_CONFIG.xField)
 
   const checkBackend = useCallback(async () => {
     try {
@@ -127,31 +151,48 @@ export default function App() {
     const startedAt = performance.now()
 
     try {
-      const data = await requestPrediction({
+      const singleData = await requestPrediction({
         coordinates: [coordinates],
         allowMock: false,
       })
 
-      if (!data.predictions.length) {
+      if (!singleData.predictions.length) {
         throw new Error('The backend returned no predictions.')
       }
 
-      setPrediction(data)
+      setPrediction(singleData)
       setMappingKey((previous) => previous + 1)
 
       const duration = performance.now() - startedAt
 
-      const runPayload = {
-        label: label.trim() || 'AeroTwin Simulation',
-        status: 'completed',
-        coordinates: [coordinates],
-        predictions: data.predictions,
-        model: data.model || health?.model || {
-          name: 'AeroTwinModel',
-          inference_mode: 'real',
-        },
-        duration_ms: duration,
-      }
+      setSweepLoading(true)
+      setSweepError('')
+      const sweepCoordinates = buildTimeSweepCoordinates({
+        x: coordinates.x,
+        y: coordinates.y,
+        z: coordinates.z,
+      })
+      requestPrediction({
+        coordinates: sweepCoordinates,
+        allowMock: false,
+      })
+        .then((sweepData) => {
+          setSweepPrediction(sweepData)
+        })
+        .catch((sweepErr) => {
+          setSweepError(sweepErr.message || 'Could not load time sweep.')
+        })
+        .finally(() => {
+          setSweepLoading(false)
+        })
+
+      const runPayload = buildRunSavePayload({
+        label,
+        coordinates,
+        prediction: singleData,
+        health,
+        durationMs: duration,
+      })
 
       try {
         const saveResponse = await fetch(`${API_URL}/api/v1/runs`, {
@@ -251,15 +292,28 @@ export default function App() {
             <div>
               <span className="eyebrow">3D VISUALIZATION</span>
               <h2>Turbine Blade Temperature Map</h2>
-              <p>Real PINN temperature predictions across mesh vertices</p>
+              <p>
+                {viewerTemperatureRange
+                  ? 'Real PINN temperature predictions across mesh vertices'
+                  : 'Turbine blade 3D viewer — no prediction displayed'}
+              </p>
             </div>
             <span className="tag">3D Viewer</span>
           </div>
 
           <ThreeViewport
-            timeSeconds={Number(input.t)}
+            timeSeconds={playbackTime}
             refreshKey={mappingKey}
             onTemperatureRangeChange={setViewerTemperatureRange}
+            onPlaybackStateChange={setPlaybackViewer}
+          />
+
+          <TimePlaybackBar
+            selectedTimeS={playbackTime}
+            displayedTimeS={playbackViewer.loadedTimeS}
+            viewerStatus={playbackViewer.status}
+            viewerError={playbackViewer.errorMessage}
+            onChangeTime={setPlaybackTime}
           />
         </section>
 
@@ -308,10 +362,15 @@ export default function App() {
               style={{ background: TURBO_GRADIENT }}
             />
             {legendState.available ? (
-              <div className="legend-ticks">
-                <span>{legendState.minText}</span>
-                <span>{legendState.maxText}</span>
-              </div>
+              <>
+                <div className="legend-ticks">
+                  <span>{legendState.minText}</span>
+                  <span>{legendState.maxText}</span>
+                </div>
+                <p className="legend-note">
+                  Colour scale (default range, pending confirmation)
+                </p>
+              </>
             ) : (
               <div className="legend-ticks">
                 <span>{legendState.label}</span>
@@ -333,23 +392,21 @@ export default function App() {
           )}
           <div className="analytics-row">
             <ModelStatusPanel
-              status={import.meta.env.DEV ? devStatus : 'waiting'}
-              dataSource={
-                import.meta.env.DEV && devDatasetKey !== 'empty'
-                  ? 'mock'
-                  : undefined
-              }
+              status={analyticsStatus}
+              errorMessage={analyticsError}
+              modelName={prediction?.model?.checkpoint || model?.checkpoint}
+              dataSource={analyticsDataSource}
             />
             <TemperatureChart
-              data={
-                import.meta.env.DEV ? MOCK_DATASETS[devDatasetKey] : null
-              }
+              data={analyticsChartData}
               config={DEFAULT_CHART_CONFIG}
-              status={import.meta.env.DEV ? devStatus : 'waiting'}
+              status={analyticsStatus}
+              subtitle={`Temperature vs time at fixed point (${input.x}, ${input.y}, ${input.z})`}
+              errorMessage={analyticsError}
               dataSourceLabel={
-                import.meta.env.DEV && devDatasetKey !== 'empty'
+                analyticsDataSource === 'mock'
                   ? 'Mock data — not a PINN prediction'
-                  : undefined
+                  : null
               }
             />
           </div>
@@ -402,12 +459,29 @@ export default function App() {
 
           {error && (
             <p role="alert" className="feedback-error">
+              <span aria-hidden="true">✕ </span>
               {error}
             </p>
           )}
 
           {saveMessage && (
-            <p role="status" className="feedback-success">
+            <p
+              role={saveMessage.startsWith('Could not') ? 'alert' : 'status'}
+              className={
+                saveMessage.startsWith('Prediction succeeded, but saving failed')
+                  ? 'feedback-warning'
+                  : saveMessage.startsWith('Could not')
+                    ? 'feedback-error'
+                    : 'feedback-success'
+              }
+            >
+              <span aria-hidden="true">
+                {saveMessage.startsWith('Prediction succeeded, but saving failed')
+                  ? '⚠ '
+                  : saveMessage.startsWith('Could not')
+                    ? '✕ '
+                    : '✓ '}
+              </span>
               {saveMessage}
             </p>
           )}

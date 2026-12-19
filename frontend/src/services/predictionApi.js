@@ -144,3 +144,23 @@ export async function predictMeshTemperaturesInBatches({
 
   return { temperatures, model: lastModel, isMock }
 }
+
+
+export function buildRunSavePayload({ label, coordinates, prediction, health, durationMs }) {
+  const firstPrediction = prediction?.predictions?.[0]
+  if (!firstPrediction) {
+    throw new Error('Cannot build save payload without a single-point prediction.')
+  }
+
+  return {
+    label: (label || '').trim() || 'AeroTwin Simulation',
+    status: 'completed',
+    coordinates: [coordinates],
+    predictions: [firstPrediction],
+    model: prediction?.model || health?.model || {
+      name: 'AeroTwinModel',
+      inference_mode: 'real',
+    },
+    duration_ms: durationMs,
+  }
+}

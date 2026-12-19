@@ -34,6 +34,7 @@ export default function ThreeViewport({
   timeSeconds = 5,
   refreshKey = 0,
   onTemperatureRangeChange,
+  onPlaybackStateChange,
 }) {
   const containerRef = useRef(null)
   const cameraRef = useRef(null)
@@ -131,6 +132,16 @@ export default function ThreeViewport({
         setTemperatureRange(null)
         setMessage('Loading turbine blade geometry...')
 
+        const requestedTime = clamp(
+          Number.isFinite(Number(timeSeconds)) ? Number(timeSeconds) : 5,
+          0,
+          10,
+        )
+        onPlaybackStateChange?.({
+          status: 'loading',
+          loadedTimeS: null,
+          errorMessage: '',
+        })
         const loader = new STLLoader()
 
         try {
@@ -202,7 +213,7 @@ export default function ThreeViewport({
             x: clamp(originalPositions[i * 3], ...BOUNDS.x),
             y: clamp(originalPositions[i * 3 + 1], ...BOUNDS.y),
             z: clamp(originalPositions[i * 3 + 2], ...BOUNDS.z),
-            t: clamp(Number(timeSeconds), 0, 10),
+            t: requestedTime,
           })
         }
 
@@ -252,8 +263,13 @@ export default function ThreeViewport({
         onTemperatureRangeChange?.({ min, max })
         setProgress(100)
         setStatus('ready')
+        onPlaybackStateChange?.({
+          status: 'ready',
+          loadedTimeS: requestedTime,
+          errorMessage: '',
+        })
         setMessage(
-          `Real PINN temperature map loaded · ${count.toLocaleString()} vertices · ${timeSeconds} s`,
+          `Real PINN temperature map loaded · ${count.toLocaleString()} vertices · ${requestedTime} s`,
         )
       } catch (error) {
         if (disposed || error.name === 'AbortError') return
@@ -272,6 +288,11 @@ export default function ThreeViewport({
         onTemperatureRangeChange?.(null)
         setStatus('error')
         const detail = error.message || 'Failed to generate temperature map.'
+        onPlaybackStateChange?.({
+          status: 'error',
+          loadedTimeS: null,
+          errorMessage: detail,
+        })
         setMessage(getViewerUnavailableMessage(detail, Boolean(mesh)))
       }
     }
