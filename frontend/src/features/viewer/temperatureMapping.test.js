@@ -61,20 +61,20 @@ test('validateTemperatureSamples computes legend min/max from valid values only'
   assert.equal(res.max, 900)
 })
 
-test('authoritative range overrides computed range and flags out-of-range values', () => {
-  const auth = { min: 300, max: 1300 }
+test('validity limits flag out-of-range values without overriding computed range', () => {
+  const limits = { min: 300, max: 1300 }
 
-  const inRange = validateTemperatureSamples([400, 900], 2, auth)
+  const inRange = validateTemperatureSamples([400, 900], 2, limits)
   assert.equal(inRange.status, 'valid')
-  assert.equal(inRange.min, 300)
-  assert.equal(inRange.max, 1300)
+  assert.equal(inRange.min, 400)
+  assert.equal(inRange.max, 900)
   assert.equal(inRange.outOfRangeCount, 0)
 
-  const outOfRange = validateTemperatureSamples([250, 900], 2, auth)
+  const outOfRange = validateTemperatureSamples([250, 900], 2, limits)
   assert.equal(outOfRange.status, 'partial')
   assert.equal(outOfRange.outOfRangeCount, 1)
-  assert.equal(outOfRange.min, 300)
-  assert.equal(outOfRange.max, 1300)
+  assert.equal(outOfRange.min, 250)
+  assert.equal(outOfRange.max, 900)
 
   // Without authoritative range, 250 is valid (only non-finite/non-numeric are invalid)
   const noAuth = validateTemperatureSamples([250, 900], 2)
@@ -117,4 +117,36 @@ test('getLegendDisplayState returns explicit unavailable state when range is nul
   assert.equal(valid.available, true)
   assert.equal(valid.minText, 'Min: 320.5 K')
   assert.equal(valid.maxText, 'Max: 980.3 K')
+})
+
+test('validateTemperatureSamples flags 199.9 and 2000.1, accepts 200 and 2000, and keeps limits separate from colour scale', async () => {
+  const {
+    TEMP_COLOR_SCALE_K,
+    TEMP_VALIDITY_LIMITS_K,
+    buildVertexColorBuffer,
+    validateTemperatureSamples,
+  } = await import('./temperatureMapping.js')
+
+  assert.deepEqual(TEMP_VALIDITY_LIMITS_K, { min: 200, max: 2000 })
+  assert.deepEqual(TEMP_COLOR_SCALE_K, { min: 300, max: 1300 })
+
+  const outLow = validateTemperatureSamples([199.9, 500], 2)
+  assert.equal(outLow.valid, false)
+  assert.equal(outLow.outOfRangeCount, 1)
+  assert.match(outLow.reason, /200–2000 K/)
+
+  const outHigh = validateTemperatureSamples([500, 2000.1], 2)
+  assert.equal(outHigh.valid, false)
+  assert.equal(outHigh.outOfRangeCount, 1)
+  assert.match(outHigh.reason, /200–2000 K/)
+
+  const boundaryValid = validateTemperatureSamples([200, 250, 1500, 2000], 4)
+  assert.equal(boundaryValid.valid, true)
+  assert.equal(boundaryValid.min, 200)
+  assert.equal(boundaryValid.max, 2000)
+
+  const buf = buildVertexColorBuffer([200, 250, 1500, 2000], 4)
+  assert.equal(buf.colors.length, 12)
+  assert.equal(buf.min, 200)
+  assert.equal(buf.max, 2000)
 })
