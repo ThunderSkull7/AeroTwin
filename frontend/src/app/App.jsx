@@ -18,6 +18,10 @@ import {
 } from '../features/analytics/mockTemperatureChartData.js'
 import ThreeViewport from '../features/viewer/ThreeViewport'
 import TimePlaybackBar from '../features/playback/TimePlaybackBar'
+import {
+  MOCK_PLAYBACK_SAMPLES,
+  getExactMockSample,
+} from '../features/playback/mockPlaybackData.js'
 import { TURBO_GRADIENT } from '../features/viewer/colormap'
 import {
   TEMP_COLOR_SCALE_K,
@@ -68,11 +72,16 @@ export default function App() {
   const [devDatasetKey, setDevDatasetKey] = useState('empty')
   const [viewerTemperatureRange, setViewerTemperatureRange] = useState(null)
   const [playbackTime, setPlaybackTime] = useState(Number(INITIAL_INPUT.t))
+  const [playbackSource, setPlaybackSource] = useState('live')
   const [playbackViewer, setPlaybackViewer] = useState({
     status: 'loading',
     loadedTimeS: null,
     errorMessage: '',
   })
+  const mockPlaybackLookup =
+    playbackSource === 'mock'
+      ? getExactMockSample(MOCK_PLAYBACK_SAMPLES, playbackTime)
+      : null
   const [loading, setLoading] = useState(false)
   const [sweepLoading, setSweepLoading] = useState(false)
   const [historyLoading, setHistoryLoading] = useState(false)
@@ -326,6 +335,9 @@ export default function App() {
             displayedTimeS={playbackViewer.loadedTimeS}
             viewerStatus={playbackViewer.status}
             viewerError={playbackViewer.errorMessage}
+            dataSource={playbackSource}
+            mockLookup={mockPlaybackLookup}
+            onDataSourceChange={setPlaybackSource}
             onChangeTime={setPlaybackTime}
           />
         </section>
