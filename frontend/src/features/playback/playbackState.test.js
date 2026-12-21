@@ -158,3 +158,48 @@ test('getPlaybackStatusView handles mock label, missing sample, and invalid samp
   assert.equal(invalid.badgeTone, 'error')
   assert.equal(invalid.isFailed, true)
 })
+
+test('buildMockPlaybackChartPoints returns cumulative exact points up to selectedTimeS', async () => {
+  const { MOCK_PLAYBACK_SAMPLES, buildMockPlaybackChartPoints } =
+    await import('./mockPlaybackData.js')
+
+  const atFour = buildMockPlaybackChartPoints(MOCK_PLAYBACK_SAMPLES, 4)
+  assert.equal(atFour.status, 'ok')
+  assert.equal(atFour.displayedTimeS, 4)
+  assert.equal(atFour.points.length, 5)
+  assert.deepEqual(
+    atFour.points.map((p) => p.x),
+    [0, 1, 2, 3, 4],
+  )
+  assert.equal(atFour.points[4].y, 965.5)
+
+  const missingHalf = buildMockPlaybackChartPoints(MOCK_PLAYBACK_SAMPLES, 2.5)
+  assert.equal(missingHalf.status, 'missing')
+  assert.equal(missingHalf.displayedTimeS, null)
+  assert.deepEqual(missingHalf.points, [])
+
+  const invalidTime = buildMockPlaybackChartPoints(MOCK_PLAYBACK_SAMPLES, 12)
+  assert.equal(invalidTime.status, 'invalid')
+  assert.equal(invalidTime.displayedTimeS, null)
+  assert.deepEqual(invalidTime.points, [])
+})
+
+test('getMockHeatmapAvailability keeps mesh neutral when no per-vertex mock data exists', async () => {
+  const {
+    MOCK_PLAYBACK_SAMPLES,
+    getExactMockSample,
+    getMockHeatmapAvailability,
+  } = await import('./mockPlaybackData.js')
+
+  const lookup = getExactMockSample(MOCK_PLAYBACK_SAMPLES, 5)
+  const avail = getMockHeatmapAvailability(lookup)
+  assert.equal(avail.available, false)
+  assert.match(avail.reason, /neutral blade mesh/i)
+
+  const withVertices = getMockHeatmapAvailability({
+    status: 'ok',
+    sample: { t: 5, vertexTemperatures: [800, 850] },
+  })
+  assert.equal(withVertices.available, true)
+  assert.equal(withVertices.reason, null)
+})

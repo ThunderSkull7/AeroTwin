@@ -33,6 +33,8 @@ export default function ThreeViewport({
   meshUrl = bladeMeshUrl,
   timeSeconds = 5,
   refreshKey = 0,
+  dataSource = 'live',
+  mockHeatmapMessage = '',
   onTemperatureRangeChange,
   onPlaybackStateChange,
 }) {
@@ -203,6 +205,18 @@ export default function ThreeViewport({
         }
         setHasMesh(true)
 
+        if (dataSource === 'mock') {
+          setTemperatureRange(null)
+          onTemperatureRangeChange?.(null)
+          setProgress(0)
+          setStatus('ready')
+          setMessage(
+            mockHeatmapMessage ||
+              'Mock per-vertex heatmap unavailable — mock samples contain aggregate/probe values only. Showing neutral blade mesh.',
+          )
+          return
+        }
+
         const originalPositions = new Float32Array(position.array)
         setMessage(`Preparing ${count.toLocaleString()} mesh vertices...`)
 
@@ -321,7 +335,7 @@ export default function ThreeViewport({
         container.removeChild(renderer.domElement)
       }
     }
-  }, [meshUrl, timeSeconds, refreshKey])
+  }, [meshUrl, timeSeconds, refreshKey, dataSource, mockHeatmapMessage])
 
   return (
     <div className="three-viewport-wrapper">
