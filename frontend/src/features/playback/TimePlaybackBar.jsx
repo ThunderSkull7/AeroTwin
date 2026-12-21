@@ -13,14 +13,36 @@ export default function TimePlaybackBar({
   displayedTimeS = null,
   viewerStatus = 'loading',
   viewerError = '',
+  dataSource = 'live',
+  mockLookup = null,
+  onDataSourceChange,
   onChangeTime,
 }) {
   const safeSelected = clampPlaybackTime(selectedTimeS)
+  const isMock = dataSource === 'mock'
+
+  const effectiveStatus = isMock
+    ? mockLookup?.status === 'ok'
+      ? 'ready'
+      : mockLookup?.status === 'invalid'
+        ? 'invalid'
+        : 'missing'
+    : viewerStatus
+
+  const effectiveDisplayedTimeS = isMock
+    ? mockLookup?.status === 'ok'
+      ? mockLookup.sample.t
+      : null
+    : displayedTimeS
+
+  const effectiveError = isMock ? mockLookup?.reason || '' : viewerError
+
   const view = getPlaybackStatusView({
     selectedTimeS: safeSelected,
-    displayedTimeS,
-    viewerStatus,
-    viewerError,
+    displayedTimeS: effectiveDisplayedTimeS,
+    viewerStatus: effectiveStatus,
+    viewerError: effectiveError,
+    dataSource,
   })
 
   return (
@@ -36,8 +58,60 @@ export default function TimePlaybackBar({
             <strong>{view.displayedLabel}</strong>
           </span>
         </div>
-        <StatusBadge label={view.badgeLabel} tone={view.badgeTone} />
+
+        <div className="playback-bar__controls">
+          {onDataSourceChange && (
+            <div
+              className="playback-bar__source-toggle"
+              role="group"
+              aria-label="Playback data source"
+            >
+              <button
+                type="button"
+                className={`playback-bar__source-btn${!isMock ? ' playback-bar__source-btn--active' : ''}`}
+                aria-pressed={!isMock}
+                onClick={() => onDataSourceChange('live')}
+              >
+                Live API
+              </button>
+              <button
+                type="button"
+                className={`playback-bar__source-btn${isMock ? ' playback-bar__source-btn--active' : ''}`}
+                aria-pressed={isMock}
+                onClick={() => onDataSourceChange('mock')}
+              >
+                Mock data
+              </button>
+            </div>
+          )}
+          <StatusBadge label={view.badgeLabel} tone={view.badgeTone} />
+        </div>
       </div>
+
+      {isMock && (
+        <div className="playback-bar__mock-summary" role="note">
+          <StatusBadge label={view.sourceLabel} tone="muted" />
+          {mockLookup?.status === 'ok' ? (
+            <>
+              <span>
+                Sample t = <strong>{mockLookup.sample.t} s</strong>
+              </span>
+              <span>
+                Mock range:{' '}
+                <strong>
+                  {mockLookup.sample.minK.toFixed(1)}–{mockLookup.sample.maxK.toFixed(1)} K
+                </strong>
+              </span>
+              <span>
+                Mock probe:{' '}
+                <strong>{mockLookup.sample.probeTempK.toFixed(1)} K</strong>
+              </span>
+            </>
+          ) : (
+            <span>{mockLookup?.reason || 'No exact mock sample available.'}</span>
+          )}
+        </div>
+      )}
 
       <div className="playback-bar__slider-row">
         <span className="playback-bar__bound">{TIME_MIN_S} s</span>
@@ -64,7 +138,7 @@ export default function TimePlaybackBar({
           {view.detail}
         </span>
         <span>
-          Discrete 1 s steps ({TIME_MIN_S}–{TIME_MAX_S} s); continuous/nearest-sample mode pending owner confirmation.
+          Exact discrete 1 s steps ({TIME_MIN_S}–{TIME_MAX_S} s); no interpolation. Continuous/nearest-sample mode pending owner confirmation.
         </span>
       </div>
     </div>

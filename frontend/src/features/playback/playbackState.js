@@ -26,12 +26,15 @@ export function getPlaybackStatusView({
   displayedTimeS = null,
   viewerStatus = 'loading',
   viewerError = '',
+  dataSource = 'live',
 }) {
   const safeSelected = clampPlaybackTime(selectedTimeS)
   const hasDisplayed =
     typeof displayedTimeS === 'number' && Number.isFinite(displayedTimeS)
   const selectedLabel = formatTimeSeconds(safeSelected)
   const displayedLabel = hasDisplayed ? formatTimeSeconds(displayedTimeS) : 'None'
+  const sourceLabel =
+    dataSource === 'mock' ? 'Mock data — not a PINN prediction' : null
 
   if (viewerStatus === 'loading') {
     return {
@@ -39,6 +42,7 @@ export function getPlaybackStatusView({
       displayedLabel,
       badgeLabel: 'Loading',
       badgeTone: 'neutral',
+      sourceLabel,
       isSynced: false,
       isPending: true,
       isFailed: false,
@@ -48,12 +52,41 @@ export function getPlaybackStatusView({
     }
   }
 
+  if (viewerStatus === 'missing') {
+    return {
+      selectedLabel,
+      displayedLabel,
+      badgeLabel: 'Missing sample',
+      badgeTone: 'muted',
+      sourceLabel,
+      isSynced: false,
+      isPending: false,
+      isFailed: true,
+      detail: viewerError || `No exact sample available for ${selectedLabel}.`,
+    }
+  }
+
+  if (viewerStatus === 'invalid') {
+    return {
+      selectedLabel,
+      displayedLabel,
+      badgeLabel: 'Invalid sample',
+      badgeTone: 'error',
+      sourceLabel,
+      isSynced: false,
+      isPending: false,
+      isFailed: true,
+      detail: viewerError || `Sample data for ${selectedLabel} is invalid.`,
+    }
+  }
+
   if (viewerStatus === 'error') {
     return {
       selectedLabel,
       displayedLabel,
       badgeLabel: 'Unavailable',
       badgeTone: 'error',
+      sourceLabel,
       isSynced: false,
       isPending: false,
       isFailed: true,
@@ -70,10 +103,14 @@ export function getPlaybackStatusView({
         displayedLabel,
         badgeLabel: 'Synced',
         badgeTone: 'success',
+        sourceLabel,
         isSynced: true,
         isPending: false,
         isFailed: false,
-        detail: `Displaying prediction for ${displayedLabel}.`,
+        detail:
+          dataSource === 'mock'
+            ? `Displaying mock sample for ${displayedLabel} (not live PINN output).`
+            : `Displaying prediction for ${displayedLabel}.`,
       }
     }
 
@@ -82,6 +119,7 @@ export function getPlaybackStatusView({
       displayedLabel,
       badgeLabel: 'Out of sync',
       badgeTone: 'muted',
+      sourceLabel,
       isSynced: false,
       isPending: false,
       isFailed: false,
@@ -94,6 +132,7 @@ export function getPlaybackStatusView({
     displayedLabel,
     badgeLabel: 'Unavailable',
     badgeTone: 'muted',
+    sourceLabel,
     isSynced: false,
     isPending: false,
     isFailed: false,

@@ -78,3 +78,83 @@ test('getPlaybackStatusView surfaces error state without claiming selected time 
   assert.equal(view.isFailed, true)
   assert.match(view.detail, /Network error/)
 })
+
+test('MOCK_PLAYBACK_SAMPLES covers exact integer timestamps 0..10 s and is labeled mock', async () => {
+  const { MOCK_PLAYBACK_SAMPLES, MOCK_PLAYBACK_SOURCE_LABEL, getExactMockSample } =
+    await import('./mockPlaybackData.js')
+
+  assert.equal(MOCK_PLAYBACK_SAMPLES.length, 11)
+  assert.match(MOCK_PLAYBACK_SOURCE_LABEL, /mock/i)
+
+  for (let t = 0; t <= 10; t++) {
+    const res = getExactMockSample(MOCK_PLAYBACK_SAMPLES, t)
+    assert.equal(res.status, 'ok')
+    assert.equal(res.sample.t, t)
+    assert.equal(res.sample.source, 'mock')
+  }
+})
+
+test('getExactMockSample returns missing for non-exact timestamps (no interpolation)', async () => {
+  const { MOCK_PLAYBACK_SAMPLES, getExactMockSample } =
+    await import('./mockPlaybackData.js')
+
+  const missingHalf = getExactMockSample(MOCK_PLAYBACK_SAMPLES, 2.5)
+  assert.equal(missingHalf.status, 'missing')
+  assert.equal(missingHalf.sample, null)
+  assert.match(missingHalf.reason, /no exact mock sample/i)
+
+  const missingEmpty = getExactMockSample([], 5)
+  assert.equal(missingEmpty.status, 'missing')
+  assert.equal(missingEmpty.sample, null)
+})
+
+test('getExactMockSample flags invalid timestamps and invalid mock temperature values', async () => {
+  const { getExactMockSample } = await import('./mockPlaybackData.js')
+
+  assert.equal(getExactMockSample([], -1).status, 'invalid')
+  assert.equal(getExactMockSample([], 11).status, 'invalid')
+  assert.equal(getExactMockSample([], NaN).status, 'invalid')
+
+  const badSamples = [
+    { t: 3, minK: 150, maxK: 900, probeTempK: 500, source: 'mock' },
+    { t: 4, minK: 900, maxK: 800, probeTempK: 850, source: 'mock' },
+    { t: 5, minK: 500, maxK: 2100, probeTempK: 800, source: 'mock' },
+  ]
+  assert.equal(getExactMockSample(badSamples, 3).status, 'invalid')
+  assert.equal(getExactMockSample(badSamples, 4).status, 'invalid')
+  assert.equal(getExactMockSample(badSamples, 5).status, 'invalid')
+})
+
+test('getPlaybackStatusView handles mock label, missing sample, and invalid sample states', () => {
+  const mockReady = getPlaybackStatusView({
+    selectedTimeS: 5,
+    displayedTimeS: 5,
+    viewerStatus: 'ready',
+    dataSource: 'mock',
+  })
+  assert.equal(mockReady.sourceLabel, 'Mock data — not a PINN prediction')
+  assert.equal(mockReady.badgeLabel, 'Synced')
+  assert.match(mockReady.detail, /mock sample/i)
+
+  const missing = getPlaybackStatusView({
+    selectedTimeS: 2,
+    displayedTimeS: null,
+    viewerStatus: 'missing',
+    viewerError: 'No exact mock sample exists for 2 s.',
+    dataSource: 'mock',
+  })
+  assert.equal(missing.badgeLabel, 'Missing sample')
+  assert.equal(missing.badgeTone, 'muted')
+  assert.equal(missing.isFailed, true)
+
+  const invalid = getPlaybackStatusView({
+    selectedTimeS: 3,
+    displayedTimeS: null,
+    viewerStatus: 'invalid',
+    viewerError: 'Mock sample for 3 s is invalid.',
+    dataSource: 'mock',
+  })
+  assert.equal(invalid.badgeLabel, 'Invalid sample')
+  assert.equal(invalid.badgeTone, 'error')
+  assert.equal(invalid.isFailed, true)
+})
