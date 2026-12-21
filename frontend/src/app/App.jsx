@@ -33,6 +33,7 @@ import {
   buildRunSavePayload,
   fetchHealth,
   getApiBaseUrl,
+  getModelInfoVersions,
   requestPrediction,
 } from '../services/predictionApi.js'
 import './App.css'
@@ -389,14 +390,12 @@ export default function App() {
 
             <div className="model-row">
               <span>Backend version</span>
-              <strong>{health?.version || 'Not reported by backend'}</strong>
+              <strong>{getModelInfoVersions(health, prediction).backendVersion}</strong>
             </div>
 
             <div className="model-row">
               <span>Model version</span>
-              <strong>
-                {model?.version || prediction?.model?.version || 'Not reported by backend'}
-              </strong>
+              <strong>{getModelInfoVersions(health, prediction).modelVersion}</strong>
             </div>
 
             <div className="model-row">

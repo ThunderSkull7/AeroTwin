@@ -14,23 +14,26 @@ Written strictly from the current backend implementation and live responses.
 
 ## 2. Endpoints
 
-### `GET /health` (`backend/app/api/health.py:9-22`)
+### `GET /health` (`backend/app/api/health.py:9-33`)
+Added additively on `2026-12-21`: top-level `version` (`"0.1.0"`) and `model.version` (`"physical-benchmark-v2"` when a real model is loaded and ready; `null` otherwise).
+
 Returns `200 OK`:
 ```json
 {
   "status": "ok",
   "service": "aerotwin-backend",
+  "version": "0.1.0",
   "environment": "development",
   "model": {
     "state": "ready",
     "mode": "real",
     "checkpoint": "aerotwin_physical_benchmark.pth",
-    "device": "cpu"
+    "device": "cpu",
+    "version": "physical-benchmark-v2"
   }
 }
 ```
-- `model` is serialized by `ModelStatus.to_health_dict()` (`backend/app/inference/types.py:42-52`). Optional `"error"` key appears when `error_message` is set.
-- **Not defined in response:** backend `version`, `model.version`.
+- `model` is serialized by `ModelStatus.to_health_dict()` (`backend/app/inference/types.py:42-52`), with `version` attached in `health.py`. Optional `"error"` key appears when `error_message` is set.
 
 ### `POST /api/v1/predict` (`backend/app/api/predict.py`, `backend/app/api/validation.py`)
 - Accepts either top-level `x, y, z, t` OR `coordinates: [{ x, y, z, t }, ...]` (mutually exclusive).

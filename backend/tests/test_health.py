@@ -26,6 +26,7 @@ class HealthEndpointTests(unittest.TestCase):
         payload = response.json()
         self.assertEqual(payload["status"], "ok")
         self.assertEqual(payload["service"], "aerotwin-backend")
+        self.assertEqual(payload["version"], "0.1.0")
         self.assertEqual(payload["environment"], "test")
         self.assertEqual(
             payload["model"],
@@ -34,6 +35,7 @@ class HealthEndpointTests(unittest.TestCase):
                 "mode": "mock",
                 "checkpoint": None,
                 "device": "cpu",
+                "version": None,
             },
         )
 
@@ -77,8 +79,27 @@ class HealthEndpointTests(unittest.TestCase):
         self.assertEqual(payload["model"]["state"], "failed")
         self.assertEqual(payload["model"]["mode"], "unavailable")
         self.assertEqual(payload["model"]["checkpoint"], "missing_heat_pinn.pth")
+        self.assertIsNone(payload["model"]["version"])
         self.assertIn("error", payload["model"])
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HealthLoadedModelVersionTests(unittest.TestCase):
+    def test_health_reports_model_version_when_real_model_loaded(self) -> None:
+        app = create_app(
+            Settings(
+                environment="test",
+                model_path="pinn/models/aerotwin_physical_benchmark.pth",
+                allow_mock_fallback=False,
+            )
+        )
+        response = request_asgi(app, "GET", "/health")
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(payload["version"], "0.1.0")
+        self.assertEqual(payload["model"]["state"], "ready")
+        self.assertEqual(payload["model"]["mode"], "real")
+        self.assertEqual(payload["model"]["version"], "physical-benchmark-v2")
