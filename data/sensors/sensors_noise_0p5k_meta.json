@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0",
+  "variant": "noise_0p5k",
+  "seed": 43,
+  "observation_count": 264,
+  "sensor_count": 24,
+  "timestamps_s": [
+    0.0,
+    0.5,
+    1.0,
+    1.5,
+    2.0,
+    3.0,
+    4.0,
+    5.0,
+    6.5,
+    8.0,
+    10.0
+  ],
+  "ground_truth": {
+    "material": "Inconel 718 reference at 298 K",
+    "k_true_w_mk": 11.4,
+    "rho_kg_m3": 8190.0,
+    "c_p_j_kgk": 435.0,
+    "alpha_true_m2_s": 3.1998652688307863e-06,
+    "max_abs_pde_residual_k_s": 3.552713678800501e-15
+  },
+  "noise": {
+    "target_sigma_k": 0.5,
+    "realized_rmse_k": 0.518836,
+    "realized_mae_k": 0.413845
+  },
+  "temperature_stats_k": {
+    "t_clean_min": 800.0004,
+    "t_clean_max": 1043.9037,
+    "t_obs_min": 798.7859,
+    "t_obs_max": 1043.6724
+  },
+  "files": {
+    "npz": "sensors_noise_0p5k.npz",
+    "api_request_json": "sensors_noise_0p5k_api_request.json"
+  }
+}

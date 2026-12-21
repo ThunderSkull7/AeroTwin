@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AeroTwin Week 3 Mock Sensor Dataset Schema",
+  "version": "1.0",
+  "owner": "Samarth (samarth branch)",
+  "aligned_contracts": [
+    "docs/api/inverse-problem-contract.md",
+    "docs/mathematics/inverse_conductivity_formulation.md",
+    "docs/mathematics/notation_and_parameters.md"
+  ],
+  "ground_truth_material_si": {
+    "material": "Inconel 718 reference at 298 K",
+    "k_true_w_mk": 11.4,
+    "density_kg_m3": 8190.0,
+    "specific_heat_j_kgk": 435.0,
+    "alpha_true_m2_s": 3.199865268830786e-06,
+    "k_bounds_w_mk": [5.0, 40.0]
+  },
+  "api_request_json": {
+    "description": "Strict POST /api/v1/inverse payload without unknown top-level keys.",
+    "required_top_level_keys": ["observations", "config"],
+    "observation_fields": {
+      "sensor_id": {"type": "string", "pattern": "^sensor_[0-9]{3}$"},
+      "x": {"type": "number", "unit": "m", "range": [-0.067045, 0.001000]},
+      "y": {"type": "number", "unit": "m", "range": [-0.000997, 0.038000]},
+      "z": {"type": "number", "unit": "m", "range": [0.0, 0.020000]},
+      "t": {"type": "number", "unit": "s", "range": [0.0, 10.0]},
+      "sensor_temperature": {"type": "number", "unit": "K", "sanity_range": [200.0, 2000.0]}
+    },
+    "config_fields": {
+      "initial_k": {"type": "number", "unit": "W/(m*K)", "range": [5.0, 40.0]},
+      "epochs": {"type": "integer", "minimum": 1}
+    }
+  },
+  "npz_arrays": {
+    "X_obs": {"shape": ["N_obs", 4], "dtype": "float32", "columns": ["x", "y", "z", "t"]},
+    "X_obs_hat": {"shape": ["N_obs", 4], "dtype": "float32", "range": [-1.0, 1.0]},
+    "T_obs": {"shape": ["N_obs", 1], "dtype": "float32", "unit": "K"},
+    "T_obs_hat": {"shape": ["N_obs", 1], "dtype": "float32"},
+    "T_clean": {"shape": ["N_obs", 1], "dtype": "float32", "unit": "K"},
+    "sensor_index": {"shape": ["N_obs"], "dtype": "int64"},
+    "is_surface": {"shape": ["N_obs"], "dtype": "bool"},
+    "k_true": {"shape": [1], "dtype": "float64", "unit": "W/(m*K)"},
+    "rho": {"shape": [1], "dtype": "float64", "unit": "kg/m^3"},
+    "c_p": {"shape": [1], "dtype": "float64", "unit": "J/(kg*K)"},
+    "alpha_true": {"shape": [1], "dtype": "float64", "unit": "m^2/s"},
+    "noise_sigma_k": {"shape": [1], "dtype": "float64", "unit": "K"},
+    "T_ref": {"shape": [1], "dtype": "float64", "unit": "K"},
+    "delta_T": {"shape": [1], "dtype": "float64", "unit": "K"},
+    "bbox_min": {"shape": [3], "dtype": "float64", "unit": "m"},
+    "bbox_max": {"shape": [3], "dtype": "float64", "unit": "m"},
+    "time_bounds": {"shape": [2], "dtype": "float64", "unit": "s"},
+    "seed": {"shape": [1], "dtype": "int64"}
+  }
+}

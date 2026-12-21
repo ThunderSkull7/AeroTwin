@@ -1,0 +1,2120 @@
+{
+  "observations": [
+    {
+      "sensor_id": "sensor_001",
+      "x": -0.042403,
+      "y": 0.021213,
+      "z": 4.8e-05,
+      "t": 0.0,
+      "sensor_temperature": 800.7545
+    },
+    {
+      "sensor_id": "sensor_001",
+      "x": -0.042403,
+      "y": 0.021213,
+      "z": 4.8e-05,
+      "t": 0.5,
+      "sensor_temperature": 800.3379
+    },
+    {
+      "sensor_id": "sensor_001",
+      "x": -0.042403,
+      "y": 0.021213,
+      "z": 4.8e-05,
+      "t": 1.0,
+      "sensor_temperature": 801.772
+    },
+    {
+      "sensor_id": "sensor_001",
+      "x": -0.042403,
+      "y": 0.021213,
+      "z": 4.8e-05,
+      "t": 1.5,
+      "sensor_temperature": 803.1114
+    },
+    {
+      "sensor_id": "sensor_001",
+      "x": -0.042403,
+      "y": 0.021213,
+      "z": 4.8e-05,
+      "t": 2.0,
+      "sensor_temperature": 801.0527
+    },
+    {
+      "sensor_id": "sensor_001",
+      "x": -0.042403,
+      "y": 0.021213,
+      "z": 4.8e-05,
+      "t": 3.0,
+      "sensor_temperature": 801.7383
+    },
+    {
+      "sensor_id": "sensor_001",
+      "x": -0.042403,
+      "y": 0.021213,
+      "z": 4.8e-05,
+      "t": 4.0,
+      "sensor_temperature": 802.154
+    },
+    {
+      "sensor_id": "sensor_001",
+      "x": -0.042403,
+      "y": 0.021213,
+      "z": 4.8e-05,
+      "t": 5.0,
+      "sensor_temperature": 802.3601
+    },
+    {
+      "sensor_id": "sensor_001",
+      "x": -0.042403,
+      "y": 0.021213,
+      "z": 4.8e-05,
+      "t": 6.5,
+      "sensor_temperature": 799.0519
+    },
+    {
+      "sensor_id": "sensor_001",
+      "x": -0.042403,
+      "y": 0.021213,
+      "z": 4.8e-05,
+      "t": 8.0,
+      "sensor_temperature": 801.6499
+    },
+    {
+      "sensor_id": "sensor_001",
+      "x": -0.042403,
+      "y": 0.021213,
+      "z": 4.8e-05,
+      "t": 10.0,
+      "sensor_temperature": 800.54
+    },
+    {
+      "sensor_id": "sensor_002",
+      "x": -0.0623,
+      "y": 0.036833,
+      "z": 9.9e-05,
+      "t": 0.0,
+      "sensor_temperature": 798.8765
+    },
+    {
+      "sensor_id": "sensor_002",
+      "x": -0.0623,
+      "y": 0.036833,
+      "z": 9.9e-05,
+      "t": 0.5,
+      "sensor_temperature": 798.7199
+    },
+    {
+      "sensor_id": "sensor_002",
+      "x": -0.0623,
+      "y": 0.036833,
+      "z": 9.9e-05,
+      "t": 1.0,
+      "sensor_temperature": 799.6169
+    },
+    {
+      "sensor_id": "sensor_002",
+      "x": -0.0623,
+      "y": 0.036833,
+      "z": 9.9e-05,
+      "t": 1.5,
+      "sensor_temperature": 798.0805
+    },
+    {
+      "sensor_id": "sensor_002",
+      "x": -0.0623,
+      "y": 0.036833,
+      "z": 9.9e-05,
+      "t": 2.0,
+      "sensor_temperature": 797.1463
+    },
+    {
+      "sensor_id": "sensor_002",
+      "x": -0.0623,
+      "y": 0.036833,
+      "z": 9.9e-05,
+      "t": 3.0,
+      "sensor_temperature": 800.1851
+    },
+    {
+      "sensor_id": "sensor_002",
+      "x": -0.0623,
+      "y": 0.036833,
+      "z": 9.9e-05,
+      "t": 4.0,
+      "sensor_temperature": 801.6008
+    },
+    {
+      "sensor_id": "sensor_002",
+      "x": -0.0623,
+      "y": 0.036833,
+      "z": 9.9e-05,
+      "t": 5.0,
+      "sensor_temperature": 799.5643
+    },
+    {
+      "sensor_id": "sensor_002",
+      "x": -0.0623,
+      "y": 0.036833,
+      "z": 9.9e-05,
+      "t": 6.5,
+      "sensor_temperature": 801.5198
+    },
+    {
+      "sensor_id": "sensor_002",
+      "x": -0.0623,
+      "y": 0.036833,
+      "z": 9.9e-05,
+      "t": 8.0,
+      "sensor_temperature": 799.2339
+    },
+    {
+      "sensor_id": "sensor_002",
+      "x": -0.0623,
+      "y": 0.036833,
+      "z": 9.9e-05,
+      "t": 10.0,
+      "sensor_temperature": 798.0366
+    },
+    {
+      "sensor_id": "sensor_003",
+      "x": -0.033032,
+      "y": 0.010191,
+      "z": 0.000207,
+      "t": 0.0,
+      "sensor_temperature": 803.3286
+    },
+    {
+      "sensor_id": "sensor_003",
+      "x": -0.033032,
+      "y": 0.010191,
+      "z": 0.000207,
+      "t": 0.5,
+      "sensor_temperature": 804.402
+    },
+    {
+      "sensor_id": "sensor_003",
+      "x": -0.033032,
+      "y": 0.010191,
+      "z": 0.000207,
+      "t": 1.0,
+      "sensor_temperature": 808.6356
+    },
+    {
+      "sensor_id": "sensor_003",
+      "x": -0.033032,
+      "y": 0.010191,
+      "z": 0.000207,
+      "t": 1.5,
+      "sensor_temperature": 804.975
+    },
+    {
+      "sensor_id": "sensor_003",
+      "x": -0.033032,
+      "y": 0.010191,
+      "z": 0.000207,
+      "t": 2.0,
+      "sensor_temperature": 801.5173
+    },
+    {
+      "sensor_id": "sensor_003",
+      "x": -0.033032,
+      "y": 0.010191,
+      "z": 0.000207,
+      "t": 3.0,
+      "sensor_temperature": 804.627
+    },
+    {
+      "sensor_id": "sensor_003",
+      "x": -0.033032,
+      "y": 0.010191,
+      "z": 0.000207,
+      "t": 4.0,
+      "sensor_temperature": 803.3878
+    },
+    {
+      "sensor_id": "sensor_003",
+      "x": -0.033032,
+      "y": 0.010191,
+      "z": 0.000207,
+      "t": 5.0,
+      "sensor_temperature": 802.7915
+    },
+    {
+      "sensor_id": "sensor_003",
+      "x": -0.033032,
+      "y": 0.010191,
+      "z": 0.000207,
+      "t": 6.5,
+      "sensor_temperature": 801.9074
+    },
+    {
+      "sensor_id": "sensor_003",
+      "x": -0.033032,
+      "y": 0.010191,
+      "z": 0.000207,
+      "t": 8.0,
+      "sensor_temperature": 801.0272
+    },
+    {
+      "sensor_id": "sensor_003",
+      "x": -0.033032,
+      "y": 0.010191,
+      "z": 0.000207,
+      "t": 10.0,
+      "sensor_temperature": 801.4543
+    },
+    {
+      "sensor_id": "sensor_004",
+      "x": 0.000852,
+      "y": 8e-05,
+      "z": 0.000693,
+      "t": 0.0,
+      "sensor_temperature": 796.3867
+    },
+    {
+      "sensor_id": "sensor_004",
+      "x": 0.000852,
+      "y": 8e-05,
+      "z": 0.000693,
+      "t": 0.5,
+      "sensor_temperature": 797.7228
+    },
+    {
+      "sensor_id": "sensor_004",
+      "x": 0.000852,
+      "y": 8e-05,
+      "z": 0.000693,
+      "t": 1.0,
+      "sensor_temperature": 799.3556
+    },
+    {
+      "sensor_id": "sensor_004",
+      "x": 0.000852,
+      "y": 8e-05,
+      "z": 0.000693,
+      "t": 1.5,
+      "sensor_temperature": 801.5422
+    },
+    {
+      "sensor_id": "sensor_004",
+      "x": 0.000852,
+      "y": 8e-05,
+      "z": 0.000693,
+      "t": 2.0,
+      "sensor_temperature": 800.9277
+    },
+    {
+      "sensor_id": "sensor_004",
+      "x": 0.000852,
+      "y": 8e-05,
+      "z": 0.000693,
+      "t": 3.0,
+      "sensor_temperature": 803.7158
+    },
+    {
+      "sensor_id": "sensor_004",
+      "x": 0.000852,
+      "y": 8e-05,
+      "z": 0.000693,
+      "t": 4.0,
+      "sensor_temperature": 802.4295
+    },
+    {
+      "sensor_id": "sensor_004",
+      "x": 0.000852,
+      "y": 8e-05,
+      "z": 0.000693,
+      "t": 5.0,
+      "sensor_temperature": 796.2877
+    },
+    {
+      "sensor_id": "sensor_004",
+      "x": 0.000852,
+      "y": 8e-05,
+      "z": 0.000693,
+      "t": 6.5,
+      "sensor_temperature": 801.0603
+    },
+    {
+      "sensor_id": "sensor_004",
+      "x": 0.000852,
+      "y": 8e-05,
+      "z": 0.000693,
+      "t": 8.0,
+      "sensor_temperature": 801.9651
+    },
+    {
+      "sensor_id": "sensor_004",
+      "x": 0.000852,
+      "y": 8e-05,
+      "z": 0.000693,
+      "t": 10.0,
+      "sensor_temperature": 800.4579
+    },
+    {
+      "sensor_id": "sensor_005",
+      "x": -0.06151,
+      "y": 0.019905,
+      "z": 0.00285,
+      "t": 0.0,
+      "sensor_temperature": 823.4723
+    },
+    {
+      "sensor_id": "sensor_005",
+      "x": -0.06151,
+      "y": 0.019905,
+      "z": 0.00285,
+      "t": 0.5,
+      "sensor_temperature": 825.0428
+    },
+    {
+      "sensor_id": "sensor_005",
+      "x": -0.06151,
+      "y": 0.019905,
+      "z": 0.00285,
+      "t": 1.0,
+      "sensor_temperature": 822.7977
+    },
+    {
+      "sensor_id": "sensor_005",
+      "x": -0.06151,
+      "y": 0.019905,
+      "z": 0.00285,
+      "t": 1.5,
+      "sensor_temperature": 823.9059
+    },
+    {
+      "sensor_id": "sensor_005",
+      "x": -0.06151,
+      "y": 0.019905,
+      "z": 0.00285,
+      "t": 2.0,
+      "sensor_temperature": 824.2701
+    },
+    {
+      "sensor_id": "sensor_005",
+      "x": -0.06151,
+      "y": 0.019905,
+      "z": 0.00285,
+      "t": 3.0,
+      "sensor_temperature": 821.0346
+    },
+    {
+      "sensor_id": "sensor_005",
+      "x": -0.06151,
+      "y": 0.019905,
+      "z": 0.00285,
+      "t": 4.0,
+      "sensor_temperature": 815.6783
+    },
+    {
+      "sensor_id": "sensor_005",
+      "x": -0.06151,
+      "y": 0.019905,
+      "z": 0.00285,
+      "t": 5.0,
+      "sensor_temperature": 817.5337
+    },
+    {
+      "sensor_id": "sensor_005",
+      "x": -0.06151,
+      "y": 0.019905,
+      "z": 0.00285,
+      "t": 6.5,
+      "sensor_temperature": 813.6132
+    },
+    {
+      "sensor_id": "sensor_005",
+      "x": -0.06151,
+      "y": 0.019905,
+      "z": 0.00285,
+      "t": 8.0,
+      "sensor_temperature": 813.5714
+    },
+    {
+      "sensor_id": "sensor_005",
+      "x": -0.06151,
+      "y": 0.019905,
+      "z": 0.00285,
+      "t": 10.0,
+      "sensor_temperature": 808.7638
+    },
+    {
+      "sensor_id": "sensor_006",
+      "x": -0.016856,
+      "y": 0.004889,
+      "z": 0.003814,
+      "t": 0.0,
+      "sensor_temperature": 847.6443
+    },
+    {
+      "sensor_id": "sensor_006",
+      "x": -0.016856,
+      "y": 0.004889,
+      "z": 0.003814,
+      "t": 0.5,
+      "sensor_temperature": 844.6615
+    },
+    {
+      "sensor_id": "sensor_006",
+      "x": -0.016856,
+      "y": 0.004889,
+      "z": 0.003814,
+      "t": 1.0,
+      "sensor_temperature": 842.0113
+    },
+    {
+      "sensor_id": "sensor_006",
+      "x": -0.016856,
+      "y": 0.004889,
+      "z": 0.003814,
+      "t": 1.5,
+      "sensor_temperature": 843.2636
+    },
+    {
+      "sensor_id": "sensor_006",
+      "x": -0.016856,
+      "y": 0.004889,
+      "z": 0.003814,
+      "t": 2.0,
+      "sensor_temperature": 839.9381
+    },
+    {
+      "sensor_id": "sensor_006",
+      "x": -0.016856,
+      "y": 0.004889,
+      "z": 0.003814,
+      "t": 3.0,
+      "sensor_temperature": 835.1337
+    },
+    {
+      "sensor_id": "sensor_006",
+      "x": -0.016856,
+      "y": 0.004889,
+      "z": 0.003814,
+      "t": 4.0,
+      "sensor_temperature": 828.0441
+    },
+    {
+      "sensor_id": "sensor_006",
+      "x": -0.016856,
+      "y": 0.004889,
+      "z": 0.003814,
+      "t": 5.0,
+      "sensor_temperature": 826.3012
+    },
+    {
+      "sensor_id": "sensor_006",
+      "x": -0.016856,
+      "y": 0.004889,
+      "z": 0.003814,
+      "t": 6.5,
+      "sensor_temperature": 823.623
+    },
+    {
+      "sensor_id": "sensor_006",
+      "x": -0.016856,
+      "y": 0.004889,
+      "z": 0.003814,
+      "t": 8.0,
+      "sensor_temperature": 821.2602
+    },
+    {
+      "sensor_id": "sensor_006",
+      "x": -0.016856,
+      "y": 0.004889,
+      "z": 0.003814,
+      "t": 10.0,
+      "sensor_temperature": 812.7934
+    },
+    {
+      "sensor_id": "sensor_007",
+      "x": -0.050973,
+      "y": 0.02842,
+      "z": 0.006105,
+      "t": 0.0,
+      "sensor_temperature": 898.0374
+    },
+    {
+      "sensor_id": "sensor_007",
+      "x": -0.050973,
+      "y": 0.02842,
+      "z": 0.006105,
+      "t": 0.5,
+      "sensor_temperature": 889.119
+    },
+    {
+      "sensor_id": "sensor_007",
+      "x": -0.050973,
+      "y": 0.02842,
+      "z": 0.006105,
+      "t": 1.0,
+      "sensor_temperature": 884.1831
+    },
+    {
+      "sensor_id": "sensor_007",
+      "x": -0.050973,
+      "y": 0.02842,
+      "z": 0.006105,
+      "t": 1.5,
+      "sensor_temperature": 884.2032
+    },
+    {
+      "sensor_id": "sensor_007",
+      "x": -0.050973,
+      "y": 0.02842,
+      "z": 0.006105,
+      "t": 2.0,
+      "sensor_temperature": 876.6276
+    },
+    {
+      "sensor_id": "sensor_007",
+      "x": -0.050973,
+      "y": 0.02842,
+      "z": 0.006105,
+      "t": 3.0,
+      "sensor_temperature": 870.6286
+    },
+    {
+      "sensor_id": "sensor_007",
+      "x": -0.050973,
+      "y": 0.02842,
+      "z": 0.006105,
+      "t": 4.0,
+      "sensor_temperature": 864.8576
+    },
+    {
+      "sensor_id": "sensor_007",
+      "x": -0.050973,
+      "y": 0.02842,
+      "z": 0.006105,
+      "t": 5.0,
+      "sensor_temperature": 857.6995
+    },
+    {
+      "sensor_id": "sensor_007",
+      "x": -0.050973,
+      "y": 0.02842,
+      "z": 0.006105,
+      "t": 6.5,
+      "sensor_temperature": 845.9258
+    },
+    {
+      "sensor_id": "sensor_007",
+      "x": -0.050973,
+      "y": 0.02842,
+      "z": 0.006105,
+      "t": 8.0,
+      "sensor_temperature": 839.7973
+    },
+    {
+      "sensor_id": "sensor_007",
+      "x": -0.050973,
+      "y": 0.02842,
+      "z": 0.006105,
+      "t": 10.0,
+      "sensor_temperature": 831.8451
+    },
+    {
+      "sensor_id": "sensor_008",
+      "x": 0.000609,
+      "y": -0.00044,
+      "z": 0.007101,
+      "t": 0.0,
+      "sensor_temperature": 800.7852
+    },
+    {
+      "sensor_id": "sensor_008",
+      "x": 0.000609,
+      "y": -0.00044,
+      "z": 0.007101,
+      "t": 0.5,
+      "sensor_temperature": 800.6651
+    },
+    {
+      "sensor_id": "sensor_008",
+      "x": 0.000609,
+      "y": -0.00044,
+      "z": 0.007101,
+      "t": 1.0,
+      "sensor_temperature": 802.2104
+    },
+    {
+      "sensor_id": "sensor_008",
+      "x": 0.000609,
+      "y": -0.00044,
+      "z": 0.007101,
+      "t": 1.5,
+      "sensor_temperature": 801.007
+    },
+    {
+      "sensor_id": "sensor_008",
+      "x": 0.000609,
+      "y": -0.00044,
+      "z": 0.007101,
+      "t": 2.0,
+      "sensor_temperature": 801.9028
+    },
+    {
+      "sensor_id": "sensor_008",
+      "x": 0.000609,
+      "y": -0.00044,
+      "z": 0.007101,
+      "t": 3.0,
+      "sensor_temperature": 799.5854
+    },
+    {
+      "sensor_id": "sensor_008",
+      "x": 0.000609,
+      "y": -0.00044,
+      "z": 0.007101,
+      "t": 4.0,
+      "sensor_temperature": 799.3224
+    },
+    {
+      "sensor_id": "sensor_008",
+      "x": 0.000609,
+      "y": -0.00044,
+      "z": 0.007101,
+      "t": 5.0,
+      "sensor_temperature": 796.8697
+    },
+    {
+      "sensor_id": "sensor_008",
+      "x": 0.000609,
+      "y": -0.00044,
+      "z": 0.007101,
+      "t": 6.5,
+      "sensor_temperature": 798.6187
+    },
+    {
+      "sensor_id": "sensor_008",
+      "x": 0.000609,
+      "y": -0.00044,
+      "z": 0.007101,
+      "t": 8.0,
+      "sensor_temperature": 796.5419
+    },
+    {
+      "sensor_id": "sensor_008",
+      "x": 0.000609,
+      "y": -0.00044,
+      "z": 0.007101,
+      "t": 10.0,
+      "sensor_temperature": 798.2566
+    },
+    {
+      "sensor_id": "sensor_009",
+      "x": -0.063231,
+      "y": 0.034782,
+      "z": 0.010076,
+      "t": 0.0,
+      "sensor_temperature": 814.1035
+    },
+    {
+      "sensor_id": "sensor_009",
+      "x": -0.063231,
+      "y": 0.034782,
+      "z": 0.010076,
+      "t": 0.5,
+      "sensor_temperature": 811.0011
+    },
+    {
+      "sensor_id": "sensor_009",
+      "x": -0.063231,
+      "y": 0.034782,
+      "z": 0.010076,
+      "t": 1.0,
+      "sensor_temperature": 810.0946
+    },
+    {
+      "sensor_id": "sensor_009",
+      "x": -0.063231,
+      "y": 0.034782,
+      "z": 0.010076,
+      "t": 1.5,
+      "sensor_temperature": 809.2449
+    },
+    {
+      "sensor_id": "sensor_009",
+      "x": -0.063231,
+      "y": 0.034782,
+      "z": 0.010076,
+      "t": 2.0,
+      "sensor_temperature": 807.9657
+    },
+    {
+      "sensor_id": "sensor_009",
+      "x": -0.063231,
+      "y": 0.034782,
+      "z": 0.010076,
+      "t": 3.0,
+      "sensor_temperature": 807.8912
+    },
+    {
+      "sensor_id": "sensor_009",
+      "x": -0.063231,
+      "y": 0.034782,
+      "z": 0.010076,
+      "t": 4.0,
+      "sensor_temperature": 809.2843
+    },
+    {
+      "sensor_id": "sensor_009",
+      "x": -0.063231,
+      "y": 0.034782,
+      "z": 0.010076,
+      "t": 5.0,
+      "sensor_temperature": 804.3845
+    },
+    {
+      "sensor_id": "sensor_009",
+      "x": -0.063231,
+      "y": 0.034782,
+      "z": 0.010076,
+      "t": 6.5,
+      "sensor_temperature": 804.2259
+    },
+    {
+      "sensor_id": "sensor_009",
+      "x": -0.063231,
+      "y": 0.034782,
+      "z": 0.010076,
+      "t": 8.0,
+      "sensor_temperature": 802.8441
+    },
+    {
+      "sensor_id": "sensor_009",
+      "x": -0.063231,
+      "y": 0.034782,
+      "z": 0.010076,
+      "t": 10.0,
+      "sensor_temperature": 803.0853
+    },
+    {
+      "sensor_id": "sensor_010",
+      "x": -0.043336,
+      "y": 0.018298,
+      "z": 0.010139,
+      "t": 0.0,
+      "sensor_temperature": 1027.276
+    },
+    {
+      "sensor_id": "sensor_010",
+      "x": -0.043336,
+      "y": 0.018298,
+      "z": 0.010139,
+      "t": 0.5,
+      "sensor_temperature": 1014.2821
+    },
+    {
+      "sensor_id": "sensor_010",
+      "x": -0.043336,
+      "y": 0.018298,
+      "z": 0.010139,
+      "t": 1.0,
+      "sensor_temperature": 1003.5691
+    },
+    {
+      "sensor_id": "sensor_010",
+      "x": -0.043336,
+      "y": 0.018298,
+      "z": 0.010139,
+      "t": 1.5,
+      "sensor_temperature": 986.6095
+    },
+    {
+      "sensor_id": "sensor_010",
+      "x": -0.043336,
+      "y": 0.018298,
+      "z": 0.010139,
+      "t": 2.0,
+      "sensor_temperature": 976.5994
+    },
+    {
+      "sensor_id": "sensor_010",
+      "x": -0.043336,
+      "y": 0.018298,
+      "z": 0.010139,
+      "t": 3.0,
+      "sensor_temperature": 963.1775
+    },
+    {
+      "sensor_id": "sensor_010",
+      "x": -0.043336,
+      "y": 0.018298,
+      "z": 0.010139,
+      "t": 4.0,
+      "sensor_temperature": 943.1326
+    },
+    {
+      "sensor_id": "sensor_010",
+      "x": -0.043336,
+      "y": 0.018298,
+      "z": 0.010139,
+      "t": 5.0,
+      "sensor_temperature": 930.9604
+    },
+    {
+      "sensor_id": "sensor_010",
+      "x": -0.043336,
+      "y": 0.018298,
+      "z": 0.010139,
+      "t": 6.5,
+      "sensor_temperature": 908.3064
+    },
+    {
+      "sensor_id": "sensor_010",
+      "x": -0.043336,
+      "y": 0.018298,
+      "z": 0.010139,
+      "t": 8.0,
+      "sensor_temperature": 896.9654
+    },
+    {
+      "sensor_id": "sensor_010",
+      "x": -0.043336,
+      "y": 0.018298,
+      "z": 0.010139,
+      "t": 10.0,
+      "sensor_temperature": 876.2557
+    },
+    {
+      "sensor_id": "sensor_011",
+      "x": -0.017294,
+      "y": 0.003965,
+      "z": 0.010536,
+      "t": 0.0,
+      "sensor_temperature": 871.6713
+    },
+    {
+      "sensor_id": "sensor_011",
+      "x": -0.017294,
+      "y": 0.003965,
+      "z": 0.010536,
+      "t": 0.5,
+      "sensor_temperature": 874.4174
+    },
+    {
+      "sensor_id": "sensor_011",
+      "x": -0.017294,
+      "y": 0.003965,
+      "z": 0.010536,
+      "t": 1.0,
+      "sensor_temperature": 865.5093
+    },
+    {
+      "sensor_id": "sensor_011",
+      "x": -0.017294,
+      "y": 0.003965,
+      "z": 0.010536,
+      "t": 1.5,
+      "sensor_temperature": 859.6087
+    },
+    {
+      "sensor_id": "sensor_011",
+      "x": -0.017294,
+      "y": 0.003965,
+      "z": 0.010536,
+      "t": 2.0,
+      "sensor_temperature": 856.6904
+    },
+    {
+      "sensor_id": "sensor_011",
+      "x": -0.017294,
+      "y": 0.003965,
+      "z": 0.010536,
+      "t": 3.0,
+      "sensor_temperature": 855.0857
+    },
+    {
+      "sensor_id": "sensor_011",
+      "x": -0.017294,
+      "y": 0.003965,
+      "z": 0.010536,
+      "t": 4.0,
+      "sensor_temperature": 845.3626
+    },
+    {
+      "sensor_id": "sensor_011",
+      "x": -0.017294,
+      "y": 0.003965,
+      "z": 0.010536,
+      "t": 5.0,
+      "sensor_temperature": 845.604
+    },
+    {
+      "sensor_id": "sensor_011",
+      "x": -0.017294,
+      "y": 0.003965,
+      "z": 0.010536,
+      "t": 6.5,
+      "sensor_temperature": 833.7354
+    },
+    {
+      "sensor_id": "sensor_011",
+      "x": -0.017294,
+      "y": 0.003965,
+      "z": 0.010536,
+      "t": 8.0,
+      "sensor_temperature": 831.1593
+    },
+    {
+      "sensor_id": "sensor_011",
+      "x": -0.017294,
+      "y": 0.003965,
+      "z": 0.010536,
+      "t": 10.0,
+      "sensor_temperature": 822.4122
+    },
+    {
+      "sensor_id": "sensor_012",
+      "x": -0.052492,
+      "y": 0.026937,
+      "z": 0.014246,
+      "t": 0.0,
+      "sensor_temperature": 896.9968
+    },
+    {
+      "sensor_id": "sensor_012",
+      "x": -0.052492,
+      "y": 0.026937,
+      "z": 0.014246,
+      "t": 0.5,
+      "sensor_temperature": 892.35
+    },
+    {
+      "sensor_id": "sensor_012",
+      "x": -0.052492,
+      "y": 0.026937,
+      "z": 0.014246,
+      "t": 1.0,
+      "sensor_temperature": 886.1975
+    },
+    {
+      "sensor_id": "sensor_012",
+      "x": -0.052492,
+      "y": 0.026937,
+      "z": 0.014246,
+      "t": 1.5,
+      "sensor_temperature": 880.244
+    },
+    {
+      "sensor_id": "sensor_012",
+      "x": -0.052492,
+      "y": 0.026937,
+      "z": 0.014246,
+      "t": 2.0,
+      "sensor_temperature": 875.2728
+    },
+    {
+      "sensor_id": "sensor_012",
+      "x": -0.052492,
+      "y": 0.026937,
+      "z": 0.014246,
+      "t": 3.0,
+      "sensor_temperature": 868.3728
+    },
+    {
+      "sensor_id": "sensor_012",
+      "x": -0.052492,
+      "y": 0.026937,
+      "z": 0.014246,
+      "t": 4.0,
+      "sensor_temperature": 859.186
+    },
+    {
+      "sensor_id": "sensor_012",
+      "x": -0.052492,
+      "y": 0.026937,
+      "z": 0.014246,
+      "t": 5.0,
+      "sensor_temperature": 853.8965
+    },
+    {
+      "sensor_id": "sensor_012",
+      "x": -0.052492,
+      "y": 0.026937,
+      "z": 0.014246,
+      "t": 6.5,
+      "sensor_temperature": 849.8418
+    },
+    {
+      "sensor_id": "sensor_012",
+      "x": -0.052492,
+      "y": 0.026937,
+      "z": 0.014246,
+      "t": 8.0,
+      "sensor_temperature": 839.2163
+    },
+    {
+      "sensor_id": "sensor_012",
+      "x": -0.052492,
+      "y": 0.026937,
+      "z": 0.014246,
+      "t": 10.0,
+      "sensor_temperature": 832.452
+    },
+    {
+      "sensor_id": "sensor_013",
+      "x": -0.060906,
+      "y": 0.019434,
+      "z": 0.01911,
+      "t": 0.0,
+      "sensor_temperature": 812.2635
+    },
+    {
+      "sensor_id": "sensor_013",
+      "x": -0.060906,
+      "y": 0.019434,
+      "z": 0.01911,
+      "t": 0.5,
+      "sensor_temperature": 809.65
+    },
+    {
+      "sensor_id": "sensor_013",
+      "x": -0.060906,
+      "y": 0.019434,
+      "z": 0.01911,
+      "t": 1.0,
+      "sensor_temperature": 808.5671
+    },
+    {
+      "sensor_id": "sensor_013",
+      "x": -0.060906,
+      "y": 0.019434,
+      "z": 0.01911,
+      "t": 1.5,
+      "sensor_temperature": 810.2206
+    },
+    {
+      "sensor_id": "sensor_013",
+      "x": -0.060906,
+      "y": 0.019434,
+      "z": 0.01911,
+      "t": 2.0,
+      "sensor_temperature": 808.6072
+    },
+    {
+      "sensor_id": "sensor_013",
+      "x": -0.060906,
+      "y": 0.019434,
+      "z": 0.01911,
+      "t": 3.0,
+      "sensor_temperature": 807.6568
+    },
+    {
+      "sensor_id": "sensor_013",
+      "x": -0.060906,
+      "y": 0.019434,
+      "z": 0.01911,
+      "t": 4.0,
+      "sensor_temperature": 806.5691
+    },
+    {
+      "sensor_id": "sensor_013",
+      "x": -0.060906,
+      "y": 0.019434,
+      "z": 0.01911,
+      "t": 5.0,
+      "sensor_temperature": 808.4497
+    },
+    {
+      "sensor_id": "sensor_013",
+      "x": -0.060906,
+      "y": 0.019434,
+      "z": 0.01911,
+      "t": 6.5,
+      "sensor_temperature": 808.0983
+    },
+    {
+      "sensor_id": "sensor_013",
+      "x": -0.060906,
+      "y": 0.019434,
+      "z": 0.01911,
+      "t": 8.0,
+      "sensor_temperature": 799.2096
+    },
+    {
+      "sensor_id": "sensor_013",
+      "x": -0.060906,
+      "y": 0.019434,
+      "z": 0.01911,
+      "t": 10.0,
+      "sensor_temperature": 807.1307
+    },
+    {
+      "sensor_id": "sensor_014",
+      "x": -0.000141,
+      "y": -0.000957,
+      "z": 0.01952,
+      "t": 0.0,
+      "sensor_temperature": 801.4641
+    },
+    {
+      "sensor_id": "sensor_014",
+      "x": -0.000141,
+      "y": -0.000957,
+      "z": 0.01952,
+      "t": 0.5,
+      "sensor_temperature": 799.2221
+    },
+    {
+      "sensor_id": "sensor_014",
+      "x": -0.000141,
+      "y": -0.000957,
+      "z": 0.01952,
+      "t": 1.0,
+      "sensor_temperature": 801.6604
+    },
+    {
+      "sensor_id": "sensor_014",
+      "x": -0.000141,
+      "y": -0.000957,
+      "z": 0.01952,
+      "t": 1.5,
+      "sensor_temperature": 796.9414
+    },
+    {
+      "sensor_id": "sensor_014",
+      "x": -0.000141,
+      "y": -0.000957,
+      "z": 0.01952,
+      "t": 2.0,
+      "sensor_temperature": 800.5058
+    },
+    {
+      "sensor_id": "sensor_014",
+      "x": -0.000141,
+      "y": -0.000957,
+      "z": 0.01952,
+      "t": 3.0,
+      "sensor_temperature": 802.3117
+    },
+    {
+      "sensor_id": "sensor_014",
+      "x": -0.000141,
+      "y": -0.000957,
+      "z": 0.01952,
+      "t": 4.0,
+      "sensor_temperature": 799.2891
+    },
+    {
+      "sensor_id": "sensor_014",
+      "x": -0.000141,
+      "y": -0.000957,
+      "z": 0.01952,
+      "t": 5.0,
+      "sensor_temperature": 795.1744
+    },
+    {
+      "sensor_id": "sensor_014",
+      "x": -0.000141,
+      "y": -0.000957,
+      "z": 0.01952,
+      "t": 6.5,
+      "sensor_temperature": 800.1609
+    },
+    {
+      "sensor_id": "sensor_014",
+      "x": -0.000141,
+      "y": -0.000957,
+      "z": 0.01952,
+      "t": 8.0,
+      "sensor_temperature": 799.4684
+    },
+    {
+      "sensor_id": "sensor_014",
+      "x": -0.000141,
+      "y": -0.000957,
+      "z": 0.01952,
+      "t": 10.0,
+      "sensor_temperature": 802.8785
+    },
+    {
+      "sensor_id": "sensor_015",
+      "x": -0.061354,
+      "y": 0.037581,
+      "z": 0.019961,
+      "t": 0.0,
+      "sensor_temperature": 801.8151
+    },
+    {
+      "sensor_id": "sensor_015",
+      "x": -0.061354,
+      "y": 0.037581,
+      "z": 0.019961,
+      "t": 0.5,
+      "sensor_temperature": 804.0094
+    },
+    {
+      "sensor_id": "sensor_015",
+      "x": -0.061354,
+      "y": 0.037581,
+      "z": 0.019961,
+      "t": 1.0,
+      "sensor_temperature": 800.2125
+    },
+    {
+      "sensor_id": "sensor_015",
+      "x": -0.061354,
+      "y": 0.037581,
+      "z": 0.019961,
+      "t": 1.5,
+      "sensor_temperature": 801.5015
+    },
+    {
+      "sensor_id": "sensor_015",
+      "x": -0.061354,
+      "y": 0.037581,
+      "z": 0.019961,
+      "t": 2.0,
+      "sensor_temperature": 801.3424
+    },
+    {
+      "sensor_id": "sensor_015",
+      "x": -0.061354,
+      "y": 0.037581,
+      "z": 0.019961,
+      "t": 3.0,
+      "sensor_temperature": 798.7966
+    },
+    {
+      "sensor_id": "sensor_015",
+      "x": -0.061354,
+      "y": 0.037581,
+      "z": 0.019961,
+      "t": 4.0,
+      "sensor_temperature": 800.681
+    },
+    {
+      "sensor_id": "sensor_015",
+      "x": -0.061354,
+      "y": 0.037581,
+      "z": 0.019961,
+      "t": 5.0,
+      "sensor_temperature": 805.2847
+    },
+    {
+      "sensor_id": "sensor_015",
+      "x": -0.061354,
+      "y": 0.037581,
+      "z": 0.019961,
+      "t": 6.5,
+      "sensor_temperature": 798.9452
+    },
+    {
+      "sensor_id": "sensor_015",
+      "x": -0.061354,
+      "y": 0.037581,
+      "z": 0.019961,
+      "t": 8.0,
+      "sensor_temperature": 801.2335
+    },
+    {
+      "sensor_id": "sensor_015",
+      "x": -0.061354,
+      "y": 0.037581,
+      "z": 0.019961,
+      "t": 10.0,
+      "sensor_temperature": 799.8808
+    },
+    {
+      "sensor_id": "sensor_016",
+      "x": -0.032995,
+      "y": 0.010963,
+      "z": 0.019983,
+      "t": 0.0,
+      "sensor_temperature": 802.2638
+    },
+    {
+      "sensor_id": "sensor_016",
+      "x": -0.032995,
+      "y": 0.010963,
+      "z": 0.019983,
+      "t": 0.5,
+      "sensor_temperature": 798.9192
+    },
+    {
+      "sensor_id": "sensor_016",
+      "x": -0.032995,
+      "y": 0.010963,
+      "z": 0.019983,
+      "t": 1.0,
+      "sensor_temperature": 803.4043
+    },
+    {
+      "sensor_id": "sensor_016",
+      "x": -0.032995,
+      "y": 0.010963,
+      "z": 0.019983,
+      "t": 1.5,
+      "sensor_temperature": 800.3284
+    },
+    {
+      "sensor_id": "sensor_016",
+      "x": -0.032995,
+      "y": 0.010963,
+      "z": 0.019983,
+      "t": 2.0,
+      "sensor_temperature": 800.0127
+    },
+    {
+      "sensor_id": "sensor_016",
+      "x": -0.032995,
+      "y": 0.010963,
+      "z": 0.019983,
+      "t": 3.0,
+      "sensor_temperature": 799.415
+    },
+    {
+      "sensor_id": "sensor_016",
+      "x": -0.032995,
+      "y": 0.010963,
+      "z": 0.019983,
+      "t": 4.0,
+      "sensor_temperature": 801.26
+    },
+    {
+      "sensor_id": "sensor_016",
+      "x": -0.032995,
+      "y": 0.010963,
+      "z": 0.019983,
+      "t": 5.0,
+      "sensor_temperature": 798.5328
+    },
+    {
+      "sensor_id": "sensor_016",
+      "x": -0.032995,
+      "y": 0.010963,
+      "z": 0.019983,
+      "t": 6.5,
+      "sensor_temperature": 802.0634
+    },
+    {
+      "sensor_id": "sensor_016",
+      "x": -0.032995,
+      "y": 0.010963,
+      "z": 0.019983,
+      "t": 8.0,
+      "sensor_temperature": 798.9657
+    },
+    {
+      "sensor_id": "sensor_016",
+      "x": -0.032995,
+      "y": 0.010963,
+      "z": 0.019983,
+      "t": 10.0,
+      "sensor_temperature": 799.9095
+    },
+    {
+      "sensor_id": "sensor_017",
+      "x": -0.054313,
+      "y": 0.015436,
+      "z": 0.000313,
+      "t": 0.0,
+      "sensor_temperature": 809.1849
+    },
+    {
+      "sensor_id": "sensor_017",
+      "x": -0.054313,
+      "y": 0.015436,
+      "z": 0.000313,
+      "t": 0.5,
+      "sensor_temperature": 809.2313
+    },
+    {
+      "sensor_id": "sensor_017",
+      "x": -0.054313,
+      "y": 0.015436,
+      "z": 0.000313,
+      "t": 1.0,
+      "sensor_temperature": 806.3947
+    },
+    {
+      "sensor_id": "sensor_017",
+      "x": -0.054313,
+      "y": 0.015436,
+      "z": 0.000313,
+      "t": 1.5,
+      "sensor_temperature": 804.5609
+    },
+    {
+      "sensor_id": "sensor_017",
+      "x": -0.054313,
+      "y": 0.015436,
+      "z": 0.000313,
+      "t": 2.0,
+      "sensor_temperature": 805.4217
+    },
+    {
+      "sensor_id": "sensor_017",
+      "x": -0.054313,
+      "y": 0.015436,
+      "z": 0.000313,
+      "t": 3.0,
+      "sensor_temperature": 806.4537
+    },
+    {
+      "sensor_id": "sensor_017",
+      "x": -0.054313,
+      "y": 0.015436,
+      "z": 0.000313,
+      "t": 4.0,
+      "sensor_temperature": 804.6286
+    },
+    {
+      "sensor_id": "sensor_017",
+      "x": -0.054313,
+      "y": 0.015436,
+      "z": 0.000313,
+      "t": 5.0,
+      "sensor_temperature": 804.9969
+    },
+    {
+      "sensor_id": "sensor_017",
+      "x": -0.054313,
+      "y": 0.015436,
+      "z": 0.000313,
+      "t": 6.5,
+      "sensor_temperature": 805.7418
+    },
+    {
+      "sensor_id": "sensor_017",
+      "x": -0.054313,
+      "y": 0.015436,
+      "z": 0.000313,
+      "t": 8.0,
+      "sensor_temperature": 799.1882
+    },
+    {
+      "sensor_id": "sensor_017",
+      "x": -0.054313,
+      "y": 0.015436,
+      "z": 0.000313,
+      "t": 10.0,
+      "sensor_temperature": 802.4423
+    },
+    {
+      "sensor_id": "sensor_018",
+      "x": -0.001017,
+      "y": -0.000771,
+      "z": 0.000658,
+      "t": 0.0,
+      "sensor_temperature": 800.3027
+    },
+    {
+      "sensor_id": "sensor_018",
+      "x": -0.001017,
+      "y": -0.000771,
+      "z": 0.000658,
+      "t": 0.5,
+      "sensor_temperature": 798.9838
+    },
+    {
+      "sensor_id": "sensor_018",
+      "x": -0.001017,
+      "y": -0.000771,
+      "z": 0.000658,
+      "t": 1.0,
+      "sensor_temperature": 801.0953
+    },
+    {
+      "sensor_id": "sensor_018",
+      "x": -0.001017,
+      "y": -0.000771,
+      "z": 0.000658,
+      "t": 1.5,
+      "sensor_temperature": 798.4061
+    },
+    {
+      "sensor_id": "sensor_018",
+      "x": -0.001017,
+      "y": -0.000771,
+      "z": 0.000658,
+      "t": 2.0,
+      "sensor_temperature": 799.2586
+    },
+    {
+      "sensor_id": "sensor_018",
+      "x": -0.001017,
+      "y": -0.000771,
+      "z": 0.000658,
+      "t": 3.0,
+      "sensor_temperature": 799.3377
+    },
+    {
+      "sensor_id": "sensor_018",
+      "x": -0.001017,
+      "y": -0.000771,
+      "z": 0.000658,
+      "t": 4.0,
+      "sensor_temperature": 803.7987
+    },
+    {
+      "sensor_id": "sensor_018",
+      "x": -0.001017,
+      "y": -0.000771,
+      "z": 0.000658,
+      "t": 5.0,
+      "sensor_temperature": 797.7663
+    },
+    {
+      "sensor_id": "sensor_018",
+      "x": -0.001017,
+      "y": -0.000771,
+      "z": 0.000658,
+      "t": 6.5,
+      "sensor_temperature": 799.7547
+    },
+    {
+      "sensor_id": "sensor_018",
+      "x": -0.001017,
+      "y": -0.000771,
+      "z": 0.000658,
+      "t": 8.0,
+      "sensor_temperature": 802.0442
+    },
+    {
+      "sensor_id": "sensor_018",
+      "x": -0.001017,
+      "y": -0.000771,
+      "z": 0.000658,
+      "t": 10.0,
+      "sensor_temperature": 801.2471
+    },
+    {
+      "sensor_id": "sensor_019",
+      "x": -0.062763,
+      "y": 0.037206,
+      "z": 0.001377,
+      "t": 0.0,
+      "sensor_temperature": 798.1331
+    },
+    {
+      "sensor_id": "sensor_019",
+      "x": -0.062763,
+      "y": 0.037206,
+      "z": 0.001377,
+      "t": 0.5,
+      "sensor_temperature": 800.8005
+    },
+    {
+      "sensor_id": "sensor_019",
+      "x": -0.062763,
+      "y": 0.037206,
+      "z": 0.001377,
+      "t": 1.0,
+      "sensor_temperature": 796.8971
+    },
+    {
+      "sensor_id": "sensor_019",
+      "x": -0.062763,
+      "y": 0.037206,
+      "z": 0.001377,
+      "t": 1.5,
+      "sensor_temperature": 802.1542
+    },
+    {
+      "sensor_id": "sensor_019",
+      "x": -0.062763,
+      "y": 0.037206,
+      "z": 0.001377,
+      "t": 2.0,
+      "sensor_temperature": 801.7779
+    },
+    {
+      "sensor_id": "sensor_019",
+      "x": -0.062763,
+      "y": 0.037206,
+      "z": 0.001377,
+      "t": 3.0,
+      "sensor_temperature": 799.3257
+    },
+    {
+      "sensor_id": "sensor_019",
+      "x": -0.062763,
+      "y": 0.037206,
+      "z": 0.001377,
+      "t": 4.0,
+      "sensor_temperature": 798.26
+    },
+    {
+      "sensor_id": "sensor_019",
+      "x": -0.062763,
+      "y": 0.037206,
+      "z": 0.001377,
+      "t": 5.0,
+      "sensor_temperature": 800.5231
+    },
+    {
+      "sensor_id": "sensor_019",
+      "x": -0.062763,
+      "y": 0.037206,
+      "z": 0.001377,
+      "t": 6.5,
+      "sensor_temperature": 798.8204
+    },
+    {
+      "sensor_id": "sensor_019",
+      "x": -0.062763,
+      "y": 0.037206,
+      "z": 0.001377,
+      "t": 8.0,
+      "sensor_temperature": 798.2175
+    },
+    {
+      "sensor_id": "sensor_019",
+      "x": -0.062763,
+      "y": 0.037206,
+      "z": 0.001377,
+      "t": 10.0,
+      "sensor_temperature": 800.413
+    },
+    {
+      "sensor_id": "sensor_020",
+      "x": -0.032913,
+      "y": 0.015764,
+      "z": 0.010114,
+      "t": 0.0,
+      "sensor_temperature": 1045.9937
+    },
+    {
+      "sensor_id": "sensor_020",
+      "x": -0.032913,
+      "y": 0.015764,
+      "z": 0.010114,
+      "t": 0.5,
+      "sensor_temperature": 1030.2507
+    },
+    {
+      "sensor_id": "sensor_020",
+      "x": -0.032913,
+      "y": 0.015764,
+      "z": 0.010114,
+      "t": 1.0,
+      "sensor_temperature": 1017.3633
+    },
+    {
+      "sensor_id": "sensor_020",
+      "x": -0.032913,
+      "y": 0.015764,
+      "z": 0.010114,
+      "t": 1.5,
+      "sensor_temperature": 1006.0958
+    },
+    {
+      "sensor_id": "sensor_020",
+      "x": -0.032913,
+      "y": 0.015764,
+      "z": 0.010114,
+      "t": 2.0,
+      "sensor_temperature": 999.5391
+    },
+    {
+      "sensor_id": "sensor_020",
+      "x": -0.032913,
+      "y": 0.015764,
+      "z": 0.010114,
+      "t": 3.0,
+      "sensor_temperature": 975.1171
+    },
+    {
+      "sensor_id": "sensor_020",
+      "x": -0.032913,
+      "y": 0.015764,
+      "z": 0.010114,
+      "t": 4.0,
+      "sensor_temperature": 957.1044
+    },
+    {
+      "sensor_id": "sensor_020",
+      "x": -0.032913,
+      "y": 0.015764,
+      "z": 0.010114,
+      "t": 5.0,
+      "sensor_temperature": 944.4093
+    },
+    {
+      "sensor_id": "sensor_020",
+      "x": -0.032913,
+      "y": 0.015764,
+      "z": 0.010114,
+      "t": 6.5,
+      "sensor_temperature": 922.3339
+    },
+    {
+      "sensor_id": "sensor_020",
+      "x": -0.032913,
+      "y": 0.015764,
+      "z": 0.010114,
+      "t": 8.0,
+      "sensor_temperature": 906.2438
+    },
+    {
+      "sensor_id": "sensor_020",
+      "x": -0.032913,
+      "y": 0.015764,
+      "z": 0.010114,
+      "t": 10.0,
+      "sensor_temperature": 884.6144
+    },
+    {
+      "sensor_id": "sensor_021",
+      "x": -0.066981,
+      "y": 0.027929,
+      "z": 0.010787,
+      "t": 0.0,
+      "sensor_temperature": 798.9964
+    },
+    {
+      "sensor_id": "sensor_021",
+      "x": -0.066981,
+      "y": 0.027929,
+      "z": 0.010787,
+      "t": 0.5,
+      "sensor_temperature": 802.88
+    },
+    {
+      "sensor_id": "sensor_021",
+      "x": -0.066981,
+      "y": 0.027929,
+      "z": 0.010787,
+      "t": 1.0,
+      "sensor_temperature": 797.7692
+    },
+    {
+      "sensor_id": "sensor_021",
+      "x": -0.066981,
+      "y": 0.027929,
+      "z": 0.010787,
+      "t": 1.5,
+      "sensor_temperature": 801.6089
+    },
+    {
+      "sensor_id": "sensor_021",
+      "x": -0.066981,
+      "y": 0.027929,
+      "z": 0.010787,
+      "t": 2.0,
+      "sensor_temperature": 799.7256
+    },
+    {
+      "sensor_id": "sensor_021",
+      "x": -0.066981,
+      "y": 0.027929,
+      "z": 0.010787,
+      "t": 3.0,
+      "sensor_temperature": 802.6382
+    },
+    {
+      "sensor_id": "sensor_021",
+      "x": -0.066981,
+      "y": 0.027929,
+      "z": 0.010787,
+      "t": 4.0,
+      "sensor_temperature": 799.8701
+    },
+    {
+      "sensor_id": "sensor_021",
+      "x": -0.066981,
+      "y": 0.027929,
+      "z": 0.010787,
+      "t": 5.0,
+      "sensor_temperature": 801.0962
+    },
+    {
+      "sensor_id": "sensor_021",
+      "x": -0.066981,
+      "y": 0.027929,
+      "z": 0.010787,
+      "t": 6.5,
+      "sensor_temperature": 799.729
+    },
+    {
+      "sensor_id": "sensor_021",
+      "x": -0.066981,
+      "y": 0.027929,
+      "z": 0.010787,
+      "t": 8.0,
+      "sensor_temperature": 800.608
+    },
+    {
+      "sensor_id": "sensor_021",
+      "x": -0.066981,
+      "y": 0.027929,
+      "z": 0.010787,
+      "t": 10.0,
+      "sensor_temperature": 801.1177
+    },
+    {
+      "sensor_id": "sensor_022",
+      "x": -0.054343,
+      "y": 0.01545,
+      "z": 0.019087,
+      "t": 0.0,
+      "sensor_temperature": 818.2821
+    },
+    {
+      "sensor_id": "sensor_022",
+      "x": -0.054343,
+      "y": 0.01545,
+      "z": 0.019087,
+      "t": 0.5,
+      "sensor_temperature": 817.696
+    },
+    {
+      "sensor_id": "sensor_022",
+      "x": -0.054343,
+      "y": 0.01545,
+      "z": 0.019087,
+      "t": 1.0,
+      "sensor_temperature": 820.1461
+    },
+    {
+      "sensor_id": "sensor_022",
+      "x": -0.054343,
+      "y": 0.01545,
+      "z": 0.019087,
+      "t": 1.5,
+      "sensor_temperature": 816.2232
+    },
+    {
+      "sensor_id": "sensor_022",
+      "x": -0.054343,
+      "y": 0.01545,
+      "z": 0.019087,
+      "t": 2.0,
+      "sensor_temperature": 820.262
+    },
+    {
+      "sensor_id": "sensor_022",
+      "x": -0.054343,
+      "y": 0.01545,
+      "z": 0.019087,
+      "t": 3.0,
+      "sensor_temperature": 813.8981
+    },
+    {
+      "sensor_id": "sensor_022",
+      "x": -0.054343,
+      "y": 0.01545,
+      "z": 0.019087,
+      "t": 4.0,
+      "sensor_temperature": 809.4792
+    },
+    {
+      "sensor_id": "sensor_022",
+      "x": -0.054343,
+      "y": 0.01545,
+      "z": 0.019087,
+      "t": 5.0,
+      "sensor_temperature": 807.5164
+    },
+    {
+      "sensor_id": "sensor_022",
+      "x": -0.054343,
+      "y": 0.01545,
+      "z": 0.019087,
+      "t": 6.5,
+      "sensor_temperature": 812.3345
+    },
+    {
+      "sensor_id": "sensor_022",
+      "x": -0.054343,
+      "y": 0.01545,
+      "z": 0.019087,
+      "t": 8.0,
+      "sensor_temperature": 807.2722
+    },
+    {
+      "sensor_id": "sensor_022",
+      "x": -0.054343,
+      "y": 0.01545,
+      "z": 0.019087,
+      "t": 10.0,
+      "sensor_temperature": 804.417
+    },
+    {
+      "sensor_id": "sensor_023",
+      "x": 0.000612,
+      "y": 0.00079,
+      "z": 0.019563,
+      "t": 0.0,
+      "sensor_temperature": 803.3456
+    },
+    {
+      "sensor_id": "sensor_023",
+      "x": 0.000612,
+      "y": 0.00079,
+      "z": 0.019563,
+      "t": 0.5,
+      "sensor_temperature": 799.5232
+    },
+    {
+      "sensor_id": "sensor_023",
+      "x": 0.000612,
+      "y": 0.00079,
+      "z": 0.019563,
+      "t": 1.0,
+      "sensor_temperature": 799.0282
+    },
+    {
+      "sensor_id": "sensor_023",
+      "x": 0.000612,
+      "y": 0.00079,
+      "z": 0.019563,
+      "t": 1.5,
+      "sensor_temperature": 801.4899
+    },
+    {
+      "sensor_id": "sensor_023",
+      "x": 0.000612,
+      "y": 0.00079,
+      "z": 0.019563,
+      "t": 2.0,
+      "sensor_temperature": 799.9435
+    },
+    {
+      "sensor_id": "sensor_023",
+      "x": 0.000612,
+      "y": 0.00079,
+      "z": 0.019563,
+      "t": 3.0,
+      "sensor_temperature": 800.677
+    },
+    {
+      "sensor_id": "sensor_023",
+      "x": 0.000612,
+      "y": 0.00079,
+      "z": 0.019563,
+      "t": 4.0,
+      "sensor_temperature": 800.2164
+    },
+    {
+      "sensor_id": "sensor_023",
+      "x": 0.000612,
+      "y": 0.00079,
+      "z": 0.019563,
+      "t": 5.0,
+      "sensor_temperature": 798.4141
+    },
+    {
+      "sensor_id": "sensor_023",
+      "x": 0.000612,
+      "y": 0.00079,
+      "z": 0.019563,
+      "t": 6.5,
+      "sensor_temperature": 797.8734
+    },
+    {
+      "sensor_id": "sensor_023",
+      "x": 0.000612,
+      "y": 0.00079,
+      "z": 0.019563,
+      "t": 8.0,
+      "sensor_temperature": 801.5962
+    },
+    {
+      "sensor_id": "sensor_023",
+      "x": 0.000612,
+      "y": 0.00079,
+      "z": 0.019563,
+      "t": 10.0,
+      "sensor_temperature": 800.7077
+    },
+    {
+      "sensor_id": "sensor_024",
+      "x": -0.059916,
+      "y": 0.037621,
+      "z": 0.019997,
+      "t": 0.0,
+      "sensor_temperature": 799.5268
+    },
+    {
+      "sensor_id": "sensor_024",
+      "x": -0.059916,
+      "y": 0.037621,
+      "z": 0.019997,
+      "t": 0.5,
+      "sensor_temperature": 794.3408
+    },
+    {
+      "sensor_id": "sensor_024",
+      "x": -0.059916,
+      "y": 0.037621,
+      "z": 0.019997,
+      "t": 1.0,
+      "sensor_temperature": 798.4983
+    },
+    {
+      "sensor_id": "sensor_024",
+      "x": -0.059916,
+      "y": 0.037621,
+      "z": 0.019997,
+      "t": 1.5,
+      "sensor_temperature": 799.6446
+    },
+    {
+      "sensor_id": "sensor_024",
+      "x": -0.059916,
+      "y": 0.037621,
+      "z": 0.019997,
+      "t": 2.0,
+      "sensor_temperature": 802.401
+    },
+    {
+      "sensor_id": "sensor_024",
+      "x": -0.059916,
+      "y": 0.037621,
+      "z": 0.019997,
+      "t": 3.0,
+      "sensor_temperature": 800.8733
+    },
+    {
+      "sensor_id": "sensor_024",
+      "x": -0.059916,
+      "y": 0.037621,
+      "z": 0.019997,
+      "t": 4.0,
+      "sensor_temperature": 803.5046
+    },
+    {
+      "sensor_id": "sensor_024",
+      "x": -0.059916,
+      "y": 0.037621,
+      "z": 0.019997,
+      "t": 5.0,
+      "sensor_temperature": 795.7071
+    },
+    {
+      "sensor_id": "sensor_024",
+      "x": -0.059916,
+      "y": 0.037621,
+      "z": 0.019997,
+      "t": 6.5,
+      "sensor_temperature": 798.4165
+    },
+    {
+      "sensor_id": "sensor_024",
+      "x": -0.059916,
+      "y": 0.037621,
+      "z": 0.019997,
+      "t": 8.0,
+      "sensor_temperature": 800.3163
+    },
+    {
+      "sensor_id": "sensor_024",
+      "x": -0.059916,
+      "y": 0.037621,
+      "z": 0.019997,
+      "t": 10.0,
+      "sensor_temperature": 797.1716
+    }
+  ],
+  "config": {
+    "initial_k": 20.0,
+    "epochs": 1000
+  }
+}
