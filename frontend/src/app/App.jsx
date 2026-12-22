@@ -20,7 +20,9 @@ import ThreeViewport from '../features/viewer/ThreeViewport'
 import TimePlaybackBar from '../features/playback/TimePlaybackBar'
 import {
   MOCK_PLAYBACK_SAMPLES,
+  buildMockPlaybackChartPoints,
   getExactMockSample,
+  getMockHeatmapAvailability,
 } from '../features/playback/mockPlaybackData.js'
 import { TURBO_GRADIENT } from '../features/viewer/colormap'
 import {
@@ -31,6 +33,7 @@ import {
   buildRunSavePayload,
   fetchHealth,
   getApiBaseUrl,
+  getModelInfoVersions,
   requestPrediction,
 } from '../services/predictionApi.js'
 import './App.css'
@@ -82,6 +85,14 @@ export default function App() {
     playbackSource === 'mock'
       ? getExactMockSample(MOCK_PLAYBACK_SAMPLES, playbackTime)
       : null
+  const mockChartSync =
+    playbackSource === 'mock'
+      ? buildMockPlaybackChartPoints(MOCK_PLAYBACK_SAMPLES, playbackTime)
+      : null
+  const mockHeatmapState =
+    playbackSource === 'mock'
+      ? getMockHeatmapAvailability(mockPlaybackLookup)
+      : null
   const [loading, setLoading] = useState(false)
   const [sweepLoading, setSweepLoading] = useState(false)
   const [historyLoading, setHistoryLoading] = useState(false)
@@ -93,12 +104,29 @@ export default function App() {
   const legendState = getLegendDisplayState(viewerTemperatureRange)
   const liveAnalytics = getLiveAnalyticsState({ loading, error, prediction })
   const useDevMock = import.meta.env.DEV && devDatasetKey !== 'empty'
-  const analyticsStatus = useDevMock ? devStatus : liveAnalytics.status
-  const analyticsDataSource = useDevMock ? 'mock' : liveAnalytics.dataSource
-  const analyticsError = useDevMock ? undefined : liveAnalytics.errorMessage
-  const analyticsChartData = useDevMock
-    ? MOCK_DATASETS[devDatasetKey]
-    : mapPredictionToChartPoints(sweepPrediction, DEFAULT_CHART_CONFIG.xField)
+  const useMockPlayback = playbackSource === 'mock'
+  const analyticsStatus = useMockPlayback
+    ? mockChartSync.status === 'ok'
+      ? 'available'
+      : 'error'
+    : useDevMock
+      ? devStatus
+      : liveAnalytics.status
+  const analyticsDataSource = useMockPlayback
+    ? 'mock'
+    : useDevMock
+      ? 'mock'
+      : liveAnalytics.dataSource
+  const analyticsError = useMockPlayback
+    ? mockChartSync.reason || undefined
+    : useDevMock
+      ? undefined
+      : liveAnalytics.errorMessage
+  const analyticsChartData = useMockPlayback
+    ? mockChartSync.points
+    : useDevMock
+      ? MOCK_DATASETS[devDatasetKey]
+      : mapPredictionToChartPoints(sweepPrediction, DEFAULT_CHART_CONFIG.xField)
 
   const checkBackend = useCallback(async () => {
     try {
@@ -315,17 +343,21 @@ export default function App() {
               <span className="eyebrow">3D VISUALIZATION</span>
               <h2>Turbine Blade Temperature Map</h2>
               <p>
-                {viewerTemperatureRange
-                  ? 'Real PINN temperature predictions across mesh vertices'
-                  : 'Turbine blade 3D viewer — no prediction displayed'}
+                {useMockPlayback
+                  ? 'Neutral turbine blade mesh — mock per-vertex heatmap unavailable'
+                  : viewerTemperatureRange
+                    ? 'Real PINN temperature predictions across mesh vertices'
+                    : 'Turbine blade 3D viewer — no prediction displayed'}
               </p>
             </div>
             <span className="tag">3D Viewer</span>
           </div>
 
           <ThreeViewport
-            timeSeconds={playbackTime}
+            timeSeconds={useMockPlayback ? Number(INITIAL_INPUT.t) : playbackTime}
             refreshKey={mappingKey}
+            dataSource={playbackSource}
+            mockHeatmapMessage={mockHeatmapState?.reason || ''}
             onTemperatureRangeChange={setViewerTemperatureRange}
             onPlaybackStateChange={setPlaybackViewer}
           />
@@ -358,14 +390,12 @@ export default function App() {
 
             <div className="model-row">
               <span>Backend version</span>
-              <strong>{health?.version || 'Not reported by backend'}</strong>
+              <strong>{getModelInfoVersions(health, prediction).backendVersion}</strong>
             </div>
 
             <div className="model-row">
               <span>Model version</span>
-              <strong>
-                {model?.version || prediction?.model?.version || 'Not reported by backend'}
-              </strong>
+              <strong>{getModelInfoVersions(health, prediction).modelVersion}</strong>
             </div>
 
             <div className="model-row">

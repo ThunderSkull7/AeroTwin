@@ -164,3 +164,28 @@ export function buildRunSavePayload({ label, coordinates, prediction, health, du
     duration_ms: durationMs,
   }
 }
+
+export function getModelInfoVersions(health, prediction = null) {
+  if (!health) {
+    return {
+      backendVersion: 'Unknown',
+      modelVersion: 'Not available',
+    }
+  }
+
+  const backendVersion =
+    typeof health.version === 'string' && health.version.trim()
+      ? health.version.trim()
+      : 'Not reported by backend'
+
+  const rawModelVersion = health.model?.version ?? prediction?.model?.version
+  const modelVersion =
+    typeof rawModelVersion === 'string' && rawModelVersion.trim()
+      ? rawModelVersion.trim()
+      : 'Not reported by backend'
+
+  return {
+    backendVersion,
+    modelVersion,
+  }
+}

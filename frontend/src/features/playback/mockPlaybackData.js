@@ -84,3 +84,61 @@ export function getExactMockSample(samples, targetTimeS) {
     reason: null,
   }
 }
+
+/**
+ * Build chart points from exact mock samples up to and including selectedTimeS.
+ * Returns empty points if selectedTimeS has no exact valid sample (no interpolation).
+ */
+export function buildMockPlaybackChartPoints(samples, selectedTimeS) {
+  const lookup = getExactMockSample(samples, selectedTimeS)
+  if (lookup.status !== 'ok') {
+    return {
+      points: [],
+      status: lookup.status,
+      displayedTimeS: null,
+      reason: lookup.reason,
+    }
+  }
+
+  const points = samples
+    .filter(
+      (item) =>
+        item != null &&
+        typeof item.t === 'number' &&
+        Number.isFinite(item.t) &&
+        item.t <= lookup.sample.t &&
+        isValidTempK(item.probeTempK),
+    )
+    .sort((a, b) => a.t - b.t)
+    .map((item) => ({ x: item.t, y: item.probeTempK }))
+
+  return {
+    points,
+    status: 'ok',
+    displayedTimeS: lookup.sample.t,
+    reason: null,
+  }
+}
+
+/**
+ * Check whether a mock sample lookup provides validated per-vertex temperatures.
+ * Never fabricates vertex values from aggregate/probe mock data.
+ */
+export function getMockHeatmapAvailability(lookup) {
+  const sample = lookup?.status === 'ok' ? lookup.sample : null
+  const hasVertices =
+    Array.isArray(sample?.vertexTemperatures) && sample.vertexTemperatures.length > 0
+
+  if (!hasVertices) {
+    return {
+      available: false,
+      reason:
+        'Mock per-vertex heatmap unavailable — mock samples contain aggregate/probe values only. Showing neutral blade mesh.',
+    }
+  }
+
+  return {
+    available: true,
+    reason: null,
+  }
+}

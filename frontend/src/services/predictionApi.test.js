@@ -120,3 +120,41 @@ test('buildRunSavePayload builds equal-length coordinates and predictions for si
   assert.equal(payload.coordinates[0].t, 5)
   assert.equal(payload.predictions[0].temperature_k, 971.04)
 })
+
+test('getModelInfoVersions maps present, null, missing, and offline health states', async () => {
+  const { getModelInfoVersions } = await import('./predictionApi.js')
+
+  assert.deepEqual(getModelInfoVersions(null), {
+    backendVersion: 'Unknown',
+    modelVersion: 'Not available',
+  })
+
+  assert.deepEqual(
+    getModelInfoVersions({
+      status: 'ok',
+      version: '0.1.0',
+      model: { state: 'ready', mode: 'real', version: 'physical-benchmark-v2' },
+    }),
+    {
+      backendVersion: '0.1.0',
+      modelVersion: 'physical-benchmark-v2',
+    },
+  )
+
+  assert.deepEqual(
+    getModelInfoVersions({
+      status: 'ok',
+      version: '0.1.0',
+      model: { state: 'not_loaded', mode: 'mock', version: null },
+    }),
+    {
+      backendVersion: '0.1.0',
+      modelVersion: 'Not reported by backend',
+    },
+  )
+
+  assert.deepEqual(getModelInfoVersions({ status: 'ok', model: {} }), {
+    backendVersion: 'Not reported by backend',
+    modelVersion: 'Not reported by backend',
+  })
+})

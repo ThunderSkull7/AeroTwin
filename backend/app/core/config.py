@@ -9,6 +9,9 @@ from typing import Mapping
 
 VALID_LOG_LEVELS = {"CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"}
 VALID_MODEL_DEVICES = {"auto", "cpu", "cuda"}
+BACKEND_VERSION = "0.1.0"
+MODEL_VERSION = "physical-benchmark-v2"
+
 DEFAULT_CORS_ORIGINS = (
     "http://localhost:5173",
     "http://127.0.0.1:5173",
@@ -71,6 +74,8 @@ class Settings:
     """Immutable runtime configuration for the backend service."""
 
     service_name: str = "aerotwin-backend"
+    version: str = BACKEND_VERSION
+    model_version: str = MODEL_VERSION
     environment: str = "development"
     backend_host: str = "localhost"
     backend_port: int = 8000
