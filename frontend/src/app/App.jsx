@@ -30,6 +30,7 @@ import {
   createRequestSequencer,
   extractLivePlaybackPoint,
 } from '../features/playback/livePlaybackController.js'
+import { getSensorMarkersState } from '../features/playback/predictionSummary.js'
 import { TURBO_GRADIENT } from '../features/viewer/colormap'
 import {
   TEMP_COLOR_SCALE_K,
@@ -517,6 +518,10 @@ export default function App() {
                 <span>{legendState.label}</span>
               </div>
             )}
+            <div className="model-row">
+              <span>Sensor markers</span>
+              <strong>{getSensorMarkersState(null).label}</strong>
+            </div>
           </section>
         </aside>
 
