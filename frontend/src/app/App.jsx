@@ -1,5 +1,5 @@
 
-import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import ModelStatusPanel from '../features/analytics/ModelStatusPanel'
 import TemperatureChart from '../features/analytics/TemperatureChart'
 import {
@@ -24,6 +24,12 @@ import {
   getExactMockSample,
   getMockHeatmapAvailability,
 } from '../features/playback/mockPlaybackData.js'
+import {
+  buildLivePlaybackRequest,
+  classifyPlaybackError,
+  createRequestSequencer,
+  extractLivePlaybackPoint,
+} from '../features/playback/livePlaybackController.js'
 import { TURBO_GRADIENT } from '../features/viewer/colormap'
 import {
   TEMP_COLOR_SCALE_K,
@@ -81,6 +87,13 @@ export default function App() {
     loadedTimeS: null,
     errorMessage: '',
   })
+  const playbackSeqRef = useRef(createRequestSequencer())
+  const [livePlaybackProbe, setLivePlaybackProbe] = useState({
+    status: 'waiting',
+    displayedTimeS: null,
+    point: null,
+    errorMessage: '',
+  })
   const mockPlaybackLookup =
     playbackSource === 'mock'
       ? getExactMockSample(MOCK_PLAYBACK_SAMPLES, playbackTime)
@@ -127,6 +140,72 @@ export default function App() {
     : useDevMock
       ? MOCK_DATASETS[devDatasetKey]
       : mapPredictionToChartPoints(sweepPrediction, DEFAULT_CHART_CONFIG.xField)
+
+  useEffect(() => {
+    if (playbackSource !== 'live' || !health) return undefined
+
+    const controller = new AbortController()
+    const requestId = playbackSeqRef.current.next()
+    const x = Number(INITIAL_INPUT.x)
+    const y = Number(INITIAL_INPUT.y)
+    const z = Number(INITIAL_INPUT.z)
+
+    let requestBody
+    try {
+      requestBody = buildLivePlaybackRequest({ x, y, z, t: playbackTime })
+    } catch (err) {
+      const classified = classifyPlaybackError(err)
+      setLivePlaybackProbe((prev) => ({
+        ...prev,
+        status: 'error',
+        errorMessage: classified.message,
+      }))
+      return undefined
+    }
+
+    setLivePlaybackProbe((prev) => ({
+      ...prev,
+      status: 'loading',
+      errorMessage: '',
+    }))
+
+    requestPrediction({
+      ...requestBody,
+      signal: controller.signal,
+    })
+      .then((response) => {
+        if (!playbackSeqRef.current.isCurrent(requestId)) return
+        const extracted = extractLivePlaybackPoint(response, playbackTime)
+        if (!extracted.ok) {
+          setLivePlaybackProbe((prev) => ({
+            ...prev,
+            status: 'error',
+            errorMessage: extracted.reason,
+          }))
+          return
+        }
+        setLivePlaybackProbe({
+          status: 'ready',
+          displayedTimeS: extracted.displayedTimeS,
+          point: extracted.point,
+          errorMessage: '',
+        })
+      })
+      .catch((err) => {
+        if (!playbackSeqRef.current.isCurrent(requestId)) return
+        const classified = classifyPlaybackError(err)
+        if (classified.kind === 'aborted') return
+        setLivePlaybackProbe((prev) => ({
+          ...prev,
+          status: 'error',
+          errorMessage: classified.message,
+        }))
+      })
+
+    return () => {
+      controller.abort()
+    }
+  }, [playbackSource, playbackTime, health])
 
   const checkBackend = useCallback(async () => {
     try {
