@@ -86,3 +86,36 @@ test('classifyPlaybackError distinguishes aborted, timeout, unavailable, validat
   assert.equal(classifyPlaybackError({ message: 'Time must be between 0 and 10 s' }).kind, 'validation')
   assert.equal(classifyPlaybackError({ message: 'Failed to fetch' }).kind, 'error')
 })
+
+test('requestPrediction serializes buildLivePlaybackRequest as options.allow_mock: false', async () => {
+  const { requestPrediction } = await import('../../services/predictionApi.js')
+  let capturedBody = null
+
+  const mockFetch = async (_url, init) => {
+    capturedBody = JSON.parse(init.body)
+    return {
+      ok: true,
+      async json() {
+        return {
+          status: 'success',
+          is_mock: false,
+          predictions: [{ x: -0.03, y: 0.01, z: 0.01, t: 4, temperature_k: 980.0 }],
+          model: { state: 'ready', mode: 'real', version: 'physical-benchmark-v2' },
+        }
+      },
+    }
+  }
+
+  const req = buildLivePlaybackRequest({ x: -0.03, y: 0.01, z: 0.01, t: 4 })
+  await requestPrediction({
+    ...req,
+    baseUrl: 'http://localhost:8000',
+    fetchImpl: mockFetch,
+  })
+
+  assert.deepEqual(capturedBody, {
+    coordinates: [{ x: -0.03, y: 0.01, z: 0.01, t: 4 }],
+    options: { allow_mock: false },
+  })
+  assert.equal('allowMock' in capturedBody, false)
+})
