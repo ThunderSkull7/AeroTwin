@@ -208,6 +208,12 @@ export default function App() {
     }
   }, [playbackSource, playbackTime, health])
 
+  useEffect(() => {
+    if (!saveMessage || !saveMessage.startsWith('Simulation saved')) return undefined
+    const timer = setTimeout(() => setSaveMessage(''), 5000)
+    return () => clearTimeout(timer)
+  }, [saveMessage])
+
   const checkBackend = useCallback(async () => {
     try {
       setHealth(await fetchHealth())
@@ -561,16 +567,14 @@ export default function App() {
         <section className="panel">
           <div className="panel-heading">
             <div>
-              <span className="eyebrow">REAL MODEL INFERENCE</span>
-              <h2>Run Simulation</h2>
-              <p>Enter physical coordinates and time.</p>
+              <span className="eyebrow">POINT INFERENCE</span>
+              <h2>Run Prediction</h2>
             </div>
-            <span className="tag">PINN Prediction</span>
           </div>
 
           <form onSubmit={runPrediction}>
             <label className="field field--label">
-              Simulation label
+              Label
               <input
                 value={label}
                 onChange={(event) => setLabel(event.target.value)}
@@ -581,7 +585,9 @@ export default function App() {
             <div className="input-grid">
               {Object.entries(input).map(([key, value]) => (
                 <label className="field field--mono" key={key}>
-                  {key.toUpperCase()} {key === 't' ? '(seconds)' : '(metres)'}
+                  <span>
+                    {key.toUpperCase()} {key === 't' ? '(s)' : '(m)'}
+                  </span>
                   <input
                     type="number"
                     step="any"
@@ -592,6 +598,15 @@ export default function App() {
                     onChange={updateInput}
                     required
                   />
+                  <span className="field-hint">
+                    {key === 'x'
+                      ? '−0.067 to 0.001 m'
+                      : key === 'y'
+                        ? '−0.001 to 0.038 m'
+                        : key === 'z'
+                          ? '0 to 0.020 m'
+                          : '0 to 10 s'}
+                  </span>
                 </label>
               ))}
             </div>
@@ -601,7 +616,7 @@ export default function App() {
               className="btn-primary"
               disabled={loading || !health}
             >
-              {loading ? 'Running simulation...' : 'Run Real PINN Prediction'}
+              {loading ? 'Running...' : 'Run Prediction'}
             </button>
           </form>
 
@@ -638,10 +653,10 @@ export default function App() {
             <div className="result">
               <div className="result-top">
                 <div>
-                  <span className="eyebrow">PREDICTION RESULT</span>
+                  <span className="eyebrow">RESULT</span>
                   <h3>Temperature Prediction</h3>
                 </div>
-                <span className="tag success">Real Model</span>
+                <span className="tag success">Prediction</span>
               </div>
 
               <div className="temperature">
@@ -662,9 +677,8 @@ export default function App() {
         <section className="panel">
           <div className="panel-heading">
             <div>
-              <span className="eyebrow">SQLITE DATABASE</span>
-              <h2>Simulation History</h2>
-              <p>Previously saved simulation runs.</p>
+              <span className="eyebrow">SAVED RUNS</span>
+              <h2>Run History</h2>
             </div>
 
             <button
@@ -679,44 +693,51 @@ export default function App() {
 
           {history.length === 0 ? (
             <div className="history-empty">
-              No saved simulations yet. Run a prediction to create your first record.
+              No saved runs yet. Run a prediction to create your first record.
             </div>
           ) : (
-            <div>
-              {history.map((run) => (
-                <div
-                  key={run.id}
-                  className="model-row"
-                  style={{ alignItems: 'center', flexWrap: 'wrap' }}
-                >
-                  <div>
-                    <strong>{run.label || `Simulation ${run.id}`}</strong>
-                    <div className="card-detail">
-                      Run #{run.id} · {run.status}
-                      {run.duration_ms != null
-                        ? ` · ${Number(run.duration_ms).toFixed(1)} ms`
-                        : ''}
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    onClick={() => openRun(run.id)}
+            <div className="history-list">
+              {history.map((run) => {
+                const firstPred = run.predictions?.[0]
+                const firstCoord = run.coordinates?.[0]
+                return (
+                  <div
+                    key={run.id}
+                    className="model-row"
+                    style={{ alignItems: 'center', flexWrap: 'wrap' }}
                   >
-                    View
-                  </button>
-                </div>
-              ))}
+                    <div>
+                      <strong>{run.label || `Run ${run.id}`}</strong>
+                      <div className="card-detail">
+                        #{run.id}
+                        {firstPred?.temperature_k != null
+                          ? ` · ${Number(firstPred.temperature_k).toFixed(1)} K`
+                          : ''}
+                        {firstCoord?.t != null ? ` · t=${firstCoord.t} s` : ''}
+                        {run.duration_ms != null
+                          ? ` · ${Number(run.duration_ms).toFixed(1)} ms`
+                          : ''}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => openRun(run.id)}
+                    >
+                      View
+                    </button>
+                  </div>
+                )
+              })}
             </div>
           )}
 
           {selectedRun && (
             <div className="result">
-              <span className="eyebrow">SELECTED SAVED RUN</span>
+              <span className="eyebrow">SELECTED RUN</span>
               <h3>{selectedRun.label || `Run ${selectedRun.id}`}</h3>
-              <p>Run ID: {selectedRun.id}</p>
-              <p>Status: {selectedRun.status}</p>
+              <p>Run #{selectedRun.id} · {selectedRun.status}</p>
 
               {Number.isFinite(Number(selectedTemperature)) && (
                 <div className="temperature">
@@ -724,17 +745,13 @@ export default function App() {
                   <span>K</span>
                 </div>
               )}
-
-              <p className="card-detail">
-                Saved coordinates and predictions are retrieved from SQLite.
-              </p>
             </div>
           )}
         </section>
       </main>
 
       <footer>
-        AeroTwin · Simulation history · Real PINN inference · 0–10 seconds
+        AeroTwin · 3D Thermal Digital Twin · 0–10 s
       </footer>
     </div>
   )

@@ -15,7 +15,6 @@ export default function TimePlaybackBar({
   viewerError = '',
   dataSource = 'live',
   mockLookup = null,
-  onDataSourceChange,
   onChangeTime,
 }) {
   const safeSelected = clampPlaybackTime(selectedTimeS)
@@ -54,38 +53,12 @@ export default function TimePlaybackBar({
             <strong>{view.selectedLabel}</strong>
           </label>
           <span className="playback-bar__metric">
-            <span>Displayed prediction:</span>
+            <span>Displayed:</span>
             <strong>{view.displayedLabel}</strong>
           </span>
         </div>
 
-        <div className="playback-bar__controls">
-          {onDataSourceChange && (
-            <div
-              className="playback-bar__source-toggle"
-              role="group"
-              aria-label="Playback data source"
-            >
-              <button
-                type="button"
-                className={`playback-bar__source-btn${!isMock ? ' playback-bar__source-btn--active' : ''}`}
-                aria-pressed={!isMock}
-                onClick={() => onDataSourceChange('live')}
-              >
-                Live API
-              </button>
-              <button
-                type="button"
-                className={`playback-bar__source-btn${isMock ? ' playback-bar__source-btn--active' : ''}`}
-                aria-pressed={isMock}
-                onClick={() => onDataSourceChange('mock')}
-              >
-                Mock data
-              </button>
-            </div>
-          )}
-          <StatusBadge label={view.badgeLabel} tone={view.badgeTone} />
-        </div>
+        <StatusBadge label={view.badgeLabel} tone={view.badgeTone} />
       </div>
 
       {isMock && (
@@ -94,16 +67,16 @@ export default function TimePlaybackBar({
           {mockLookup?.status === 'ok' ? (
             <>
               <span>
-                Sample t = <strong>{mockLookup.sample.t} s</strong>
+                t = <strong>{mockLookup.sample.t} s</strong>
               </span>
               <span>
-                Mock range:{' '}
+                Range:{' '}
                 <strong>
                   {mockLookup.sample.minK.toFixed(1)}–{mockLookup.sample.maxK.toFixed(1)} K
                 </strong>
               </span>
               <span>
-                Mock probe:{' '}
+                Probe:{' '}
                 <strong>{mockLookup.sample.probeTempK.toFixed(1)} K</strong>
               </span>
             </>
@@ -137,9 +110,7 @@ export default function TimePlaybackBar({
         >
           {view.detail}
         </span>
-        <span>
-          Exact discrete 1 s steps ({TIME_MIN_S}–{TIME_MAX_S} s); no interpolation. Continuous/nearest-sample mode pending owner confirmation.
-        </span>
+        <span>Discrete 1 s steps ({TIME_MIN_S}–{TIME_MAX_S} s)</span>
       </div>
     </div>
   )
