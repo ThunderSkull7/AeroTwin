@@ -44,9 +44,9 @@ class RunRepository:
                 (
                     label,
                     status,
-                    json.dumps(coordinates),
-                    json.dumps(predictions),
-                    json.dumps(model),
+                    json.dumps(coordinates, allow_nan=False),
+                    json.dumps(predictions, allow_nan=False),
+                    json.dumps(model, allow_nan=False),
                     duration_ms,
                 ),
             )
