@@ -104,6 +104,38 @@ class RealInferenceAPITests(unittest.TestCase):
                 places=4,
             )
 
+    def test_selected_time_batch_supports_window_boundaries_and_preserves_order(self):
+        points = [
+            [-0.03, 0.015, 0.01, 10.0],
+            [-0.02, 0.020, 0.01, 0.0],
+            [-0.01, 0.025, 0.015, 5.0],
+        ]
+        direct = self.adapter.predict(points)
+
+        response = request_asgi(
+            self.app,
+            "POST",
+            "/api/v1/predict",
+            json_body={
+                "coordinates": [
+                    dict(zip(("x", "y", "z", "t"), point))
+                    for point in points
+                ],
+                "options": {"allow_mock": False},
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        result = response.json()
+        self.assertFalse(result["is_mock"])
+        self.assertEqual(result["count"], len(points))
+
+        for index, prediction in enumerate(result["predictions"]):
+            self.assertEqual(prediction["t"], points[index][3])
+            self.assertAlmostEqual(
+                prediction["temperature_k"], direct[index], places=4
+            )
+
     def test_api_reports_real_checkpoint(self):
         response = request_asgi(
             self.app,
