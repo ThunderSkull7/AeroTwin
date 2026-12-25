@@ -1,108 +1,39 @@
-﻿# AeroTwin Inverse Problem API Contract
+# AeroTwin Inverse Problem API Contract
 
-**Project:** AeroTwin â€” Physics-Informed Neural Networks for 3D Turbine Blade Thermal Digital Twin
-**Owner:** Sai Ram (`sairam` branch)
-**Status:** Draft â€” Pending team review
-**Milestone:** Week 3, Day 15
-**Proposed endpoint:** `POST /api/v1/inverse`
+**Owner:** Sai Ram (sairam branch)  
+**Status:** Backend API foundation implemented; model integration pending  
+**Scope:** Estimate effective thermal conductivity from observed turbine-blade temperatures.
 
----
+## 1. Scientific model
 
-## 1. Purpose
-
-The inverse-problem API will allow AeroTwin to estimate the effective thermal conductivity of a turbine blade material using observed temperature measurements.
-
-Unlike forward prediction, which estimates temperature from coordinates and time, inverse estimation uses temperature observations to recover an unknown physical parameter.
-
-The inverse problem is based on the 3D transient heat conduction equation:
+The inverse workflow estimates thermal conductivity k from sensor observations using the transient heat-conduction equation:
 
 \[
-\frac{\partial T}{\partial t}
-=
-\alpha \nabla^2 T
+\frac{\partial T}{\partial t}=\alpha\nabla^2T,
+\qquad
+\alpha=\frac{k}{\rho c_p}
 \]
 
-where:
+The backend uses the project constants:
 
-\[
-\alpha = \frac{k}{\rho c_p}
-\]
+| Parameter | Value | Unit |
+|---|---:|---|
+| Conductivity bounds | 5.0–40.0 | W/(m·K) |
+| Reference conductivity | 11.4 | W/(m·K) |
+| Density (fixed) | 8190.0 | kg/m³ |
+| Specific heat (fixed) | 435.0 | J/(kg·K) |
+| Reference diffusivity | 3.1998652688 × 10⁻⁶ | m²/s |
 
-The inverse workflow estimates thermal conductivity \(k\), while density and specific heat remain fixed.
+Density and specific heat are server-side constants. They are not accepted as request parameters.
 
-**Important:** The endpoint is proposed and is not currently registered in the backend application.
+## 2. Implemented request contract
 
-## 2. Scientific Parameters
+**Method:** POST  
+**Path:** /api/v1/inverse
 
-The inverse problem follows the project's standardized material parameters.
+The request must contain exactly two top-level fields: observations and config.
 
-| Parameter | API field | Value / constraint | Unit |
-|---|---|---|---|
-| Thermal conductivity | `thermal_conductivity` | Trainable, 5.0â€“40.0 | W/(mÂ·K) |
-| Initial conductivity | `initial_k` | Initial optimization estimate | W/(mÂ·K) |
-| Density | `density` | Fixed at 8190.0 | kg/mÂ³ |
-| Specific heat | `specific_heat` | Fixed at 435.0 | J/(kgÂ·K) |
-| Thermal diffusivity | `thermal_diffusivity` | Derived from k/(Ï Ã— cp) | mÂ²/s |
-
-Reference material: Inconel 718 at approximately 298 K.
-
-Reference conductivity:
-
-\[
-k_{\text{reference}} = 11.4\ \text{W/(mÂ·K)}
-\]
-
-Reference thermal diffusivity:
-
-\[
-\alpha_{\text{reference}} = 3.2 \times 10^{-6}\ \text{m}^2/\text{s}
-\]
-
-Density and specific heat remain fixed to avoid the parameter-identifiability problem.
-
-## 3. Sensor Observation Format
-
-Each sensor observation represents a temperature measurement at a spatial coordinate and time.
-
-| Field | Type | Description | Unit |
-|---|---|---|---|
-| `sensor_id` | String | Sensor identifier; pending confirmation | â€” |
-| `x` | Number | X coordinate | m |
-| `y` | Number | Y coordinate | m |
-| `z` | Number | Z coordinate | m |
-| `t` | Number | Observation time | s |
-| `sensor_temperature` | Number | Measured temperature | K |
-
-### Coordinate limits
-
-| Field | Minimum | Maximum |
-|---|---:|---:|
-| `x` | -0.067045 | 0.001 |
-| `y` | -0.000997 | 0.038 |
-| `z` | 0.0 | 0.020 |
-| `t` | 0.0 | 10.0 |
-
-Temperature sanity limits for sensor observations:
-
-\[
-200 \leq T_{\text{obs}} \leq 2000\ \text{K}
-\]
-
-These limits follow the backend requirements and should be confirmed with the scientific team.
-
-## 4. Proposed API Endpoint
-
-**Method:** POST
-
-**Path:** `/api/v1/inverse`
-
-**Purpose:** Submit sensor observations and inverse configuration for thermal conductivity estimation.
-
-This endpoint is a proposed contract. It must not be treated as available until implemented and registered in `main.py`.
-
-### 4.1 Proposed request
-
-```json
+\`\`\`json
 {
   "observations": [
     {
@@ -112,217 +43,100 @@ This endpoint is a proposed contract. It must not be treated as available until 
       "z": 0.01,
       "t": 2.5,
       "sensor_temperature": 850.0
-    },
-    {
-      "sensor_id": "sensor_002",
-      "x": -0.02,
-      "y": 0.01,
-      "z": 0.01,
-      "t": 5.0,
-      "sensor_temperature": 820.0
     }
   ],
   "config": {
-    "initial_k": 11.4,
+    "initial_k": 20.0,
     "epochs": 1000
   }
 }
-```
+\`\`\`
 
-The example values are illustrative, not actual sensor measurements.
+Each observation requires exactly these fields:
 
-### 4.2 Request configuration
-
-| Field | Type | Description |
+| Field | Type | Constraint |
 |---|---|---|
-| `observations` | Array | Sensor temperature measurements |
-| `config` | Object | Inverse optimization configuration |
-| `initial_k` | Number | Initial thermal conductivity estimate |
-| `epochs` | Integer | Number of optimization epochs |
+| sensor_id | string | Matches ^sensor_[0-9]{3}$ |
+| x | number | -0.067045 to 0.001 m |
+| y | number | -0.000997 to 0.038 m |
+| z | number | 0 to 0.020 m |
+| t | number | 0 to 10 s |
+| sensor_temperature | number | 200 to 2000 K |
 
-The accepted epoch range, optimization settings, observation count, and sensor identifier requirements must be confirmed with Shafi and Samarth.
+Configuration fields:
 
-## 5. Proposed Response Contract
+| Field | Type | Constraint |
+|---|---|---|
+| initial_k | number | 5.0 to 40.0 W/(m·K), inclusive |
+| epochs | integer | Positive |
 
-The response should identify the inverse job, its execution status, recovered material parameters, and evaluation metrics.
+Unknown fields are rejected. Booleans are not accepted as numbers; non-finite numeric values are rejected. The accepted ranges and sensor identifier pattern match data/schemas/mock_sensor_schema.json.
 
-### 5.1 Successful response â€” illustrative
+## 3. Implemented routes
 
-```json
-{
-  "job_id": "inverse_001",
-  "status": "completed",
-  "recovered_parameters": {
-    "thermal_conductivity": 11.4,
-    "thermal_diffusivity": 3.2e-6
-  },
-  "fixed_parameters": {
-    "density": 8190.0,
-    "specific_heat": 435.0
-  },
-  "metrics": {
-    "sensor_mse": null,
-    "pde_residual_mse": null,
-    "bc_error": null,
-    "ic_error": null,
-    "reference_error": null
-  }
-}
-```
-
-Metric values are placeholders. Actual values must come from the inverse model.
-
-### 5.2 Execution statuses
-
-| Status | Meaning |
+| Method and path | Behavior |
 |---|---|
-| `queued` | Job accepted and waiting |
-| `running` | Inverse optimization is executing |
-| `completed` | Parameter estimation completed successfully |
-| `failed` | Inverse optimization failed |
+| POST /api/v1/inverse | Parses and validates the request. Returns 503 MODEL_UNAVAILABLE until the agreed model adapter is connected. It does not create a job that cannot be executed. |
+| GET /api/v1/inverse/jobs | Lists persisted inverse jobs. Optional limit defaults to 50 and must be 1–100. |
+| GET /api/v1/inverse/jobs/{job_id} | Retrieves one persisted job; returns 404 when absent. |
 
-The actual execution model (synchronous or asynchronous) requires confirmation from Shafi.
+The job repository supports queued, running, completed, and failed states with guarded transitions and terminal result/error payloads. The application shares one database instance across its repositories. Tests can inject a temporary database through create_app(database=...).
 
-## 6. Validation Requirements
+## 4. Response and error envelopes
 
-The backend should validate:
+Successful job retrieval/listing uses a status: "success" envelope. Job records contain job_id, status, request, result, error, created_at, and updated_at.
 
-1. The observations array is present and non-empty.
-2. Every observation contains the required fields.
-3. Coordinate values are finite numeric values.
-4. Time is within the 0â€“10 second window.
-5. Sensor temperature is finite and within the configured sanity limits.
-6. Initial conductivity is positive and within the approved conductivity range.
-7. Epoch count is a valid positive integer within the approved limit.
-8. Density and specific heat are fixed server-side rather than accepted as arbitrary trainable parameters.
-9. Unknown request fields are rejected unless explicitly supported.
+Errors use:
 
-Boolean values, NaN, and infinite values must not be accepted as numeric measurements.
-
-## 7. Error Response Contract
-
-Errors should follow the backend's standard error envelope:
-
-```json
+\`\`\`json
 {
   "error": {
     "code": "VALIDATION_ERROR",
-    "message": "Inverse request validation failed",
+    "message": "Request validation failed.",
     "details": []
   }
 }
-```
+\`\`\`
 
-### Expected error conditions
+| HTTP status | Code | Meaning |
+|---:|---|---|
+| 400 | BAD_REQUEST | Malformed JSON or invalid list limit |
+| 404 | NOT_FOUND | Requested job does not exist |
+| 422 | VALIDATION_ERROR | Request violates the inverse payload schema |
+| 503 | MODEL_UNAVAILABLE | Inverse model execution is not available |
+| 500 | INTERNAL_ERROR | Unexpected backend failure |
 
-| HTTP status | Error code | Meaning |
-|---|---|---|
-| 400 | `BAD_REQUEST` | Malformed request |
-| 422 | `VALIDATION_ERROR` | Invalid observation or configuration |
-| 503 | `MODEL_UNAVAILABLE` | Required inverse model unavailable |
-| 500 | `INFERENCE_ERROR` | Inverse optimization failed |
-| 500 | `INTERNAL_ERROR` | Unexpected backend error |
+## 5. Model integration boundary
 
-Exact error mappings must be aligned with the implemented backend handlers.
+The backend owns HTTP handling, validation, job persistence, and result serialization. The inverse PINN optimization and its scientific losses remain owned by the model implementation.
 
-## 8. Evaluation Metrics
+The model adapter is intentionally not guessed or fabricated. Before execution can be enabled, the integration must establish:
 
-The inverse workflow should preserve separate evaluation metrics.
+- Actual import path and callable/interface.
+- Input representation expected by the model.
+- Sync or async execution behavior and lifecycle.
+- Returned conductivity, derived/returned diffusivity, metrics, and failure format.
+- Whether the model accepts the full documented epoch range and endpoint conductivity values.
 
-| Metric | Description |
-|---|---|
-| `sensor_mse` | Mean squared error against sensor observations |
-| `pde_residual_mse` | Mean squared governing PDE residual |
-| `bc_error` | Boundary condition error |
-| `ic_error` | Initial condition error |
-| `reference_error` | Error against known reference data, when available |
+Until those details are available, valid submissions return 503 and no queued job is persisted. This is deliberate: the API must not report successful acceptance for work it cannot run.
 
-These metrics must remain separate. They must not be combined into one blended error score.
+## 6. Metrics
 
-## 9. Backend Integration Architecture
+The result contract should preserve separate model-produced metrics:
 
-The proposed inverse workflow is:
+- sensor_mse
+- pde_residual_mse
+- bc_error
+- ic_error
+- reference_error (only when ground truth is available)
 
-1. Receive an inverse request.
-2. Validate sensor observations and inverse configuration.
-3. Create or identify an inverse job.
-4. Pass validated observations to Shafi's inverse-model interface.
-5. Execute the inverse optimization.
-6. Retrieve recovered thermal conductivity.
-7. Derive thermal diffusivity using fixed density and specific heat.
-8. Return job status, recovered parameters, and evaluation metrics.
+The backend must not invent metric values or combine them into a single score. Thermal diffusivity is derived as k / (8190.0 * 435.0) unless the model returns a validated value consistent with that calculation.
 
-The backend must not implement or duplicate the inverse PINN training algorithm. That responsibility belongs to the PINN/model owner.
+## 7. Ownership and next integration work
 
-## 10. Proposed Backend Components
+- Backend (Sai Ram): validation, routes, persistence, adapter orchestration, error mapping, and API tests.
+- Inverse PINN (Shafi): training/optimization implementation and model-specific output contract.
+- Scientific data (Samarth): canonical dataset and physical parameter confirmation.
+- Frontend (Shahab): dashboard integration after the response contract is finalized.
 
-The following are potential additions, subject to agreement with the existing architecture:
-
-| Component | Responsibility |
-|---|---|
-| `backend/app/api/inverse.py` | Inverse API request handling |
-| `backend/app/api/inverse_validation.py` | Sensor and configuration validation |
-| Inverse adapter/interface | Calls Shafi's inverse-model implementation |
-| Inverse job storage | Tracks job identifiers and execution status |
-| `backend/tests/test_inverse_api.py` | Inverse API tests |
-
-No files or routes in this table are claimed to exist yet.
-
-## 11. Outstanding Team Decisions
-
-### Shafi â€” PINN Architecture
-
-- Confirm the inverse-model entry point and function signature.
-- Confirm how trainable conductivity \(k\) is represented.
-- Confirm optimization configuration and supported epoch limits.
-- Confirm returned parameters, metrics, and failure information.
-- Confirm whether inverse execution is synchronous or asynchronous.
-
-### Samarth â€” Mathematics and Data
-
-- Confirm the canonical mock sensor dataset and schema.
-- Confirm sensor observation temperature units and validity limits.
-- Confirm fixed density and specific heat values.
-- Confirm conductivity bounds and reference values.
-- Confirm how ground-truth values will be supplied for testing.
-
-### Shahab â€” Frontend
-
-- Review the proposed inverse request structure.
-- Confirm which recovered parameters and metrics the dashboard needs.
-- Confirm how job statuses and failures should be displayed.
-
-## 12. Current Implementation Status
-
-| Item | Status |
-|---|---|
-| Scientific parameter definitions | Documented |
-| Conductivity bounds | Documented |
-| Sensor request structure | Proposed |
-| Inverse response structure | Proposed |
-| Validation requirements | Proposed |
-| Error contract | Proposed |
-| Shafi interface confirmation | Pending |
-| Sensor dataset confirmation | Pending |
-| Backend inverse endpoint | Not implemented |
-| Inverse API tests | Not implemented |
-
-## 13. Day 15 Deliverable
-
-The Day 15 deliverable is a reviewed inverse-problem API contract that defines:
-
-- Sensor observation format.
-- Trainable and fixed physical parameters.
-- Request and response structures.
-- Validation and error handling.
-- Integration requirements for the inverse PINN.
-
-**Commit message:**
-
-`docs(api): define inverse problem and parameter exchange contract`
-
----
-
-**Document owner:** Sai Ram
-**Branch:** `sairam` (team workflow target)
-**Current document status:** Draft â€” Pending team review
+The API foundation and route tests are present on the sairam branch. Model execution, completed/failed job orchestration, and end-to-end inference tests remain pending the actual model adapter. Do not treat the endpoint as production-ready until that integration and its tests are complete.
