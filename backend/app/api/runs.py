@@ -32,7 +32,7 @@ async def create_run(request: Request) -> JSONResponse:
 
     try:
         payload = json.loads((await request.body()).decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError):
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
         return error_response("Request body must contain valid JSON.")
 
     if not isinstance(payload, dict):
@@ -74,15 +74,18 @@ async def create_run(request: Request) -> JSONResponse:
     if not isinstance(model, dict):
         return error_response("Model information must be a JSON object.")
 
-    if status not in {"completed", "failed"}:
+    if not isinstance(status, str) or status not in {"completed", "failed"}:
         return error_response("Status must be completed or failed.")
 
-    if (
-        isinstance(duration, bool)
-        or not isinstance(duration, (int, float))
-        or not math.isfinite(float(duration))
-        or duration < 0
-    ):
+    if isinstance(duration, bool) or not isinstance(duration, (int, float)):
+        return error_response("Duration must be a finite non-negative number.")
+
+    try:
+        duration_ms = float(duration)
+    except (OverflowError, ValueError):
+        return error_response("Duration must be a finite non-negative number.")
+
+    if not math.isfinite(duration_ms) or duration_ms < 0:
         return error_response("Duration must be a finite non-negative number.")
 
     if label is not None and not isinstance(label, str):
@@ -97,9 +100,9 @@ async def create_run(request: Request) -> JSONResponse:
             coordinates=coordinates,
             predictions=predictions,
             model=model,
-            duration_ms=float(duration),
+            duration_ms=duration_ms,
         )
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return error_response("Simulation data must be JSON serializable.")
 
     return JSONResponse(
