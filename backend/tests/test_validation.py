@@ -45,6 +45,12 @@ class ValidationUnitTests(unittest.TestCase):
         )
         self.assertFalse(result.allow_mock)
 
+    def test_rejects_integer_too_large_to_convert_to_float(self) -> None:
+        with self.assertRaises(PayloadValidationError):
+            validate_prediction_payload(
+                {"x": 10**10000, "y": 0.01, "z": 0.01, "t": 1.0}
+            )
+
     def test_rejects_boolean_and_non_finite_values(self) -> None:
         for bad in (True, False, float("nan"), float("inf"), float("-inf"), "1.0"):
             with self.subTest(bad=bad):
@@ -199,6 +205,14 @@ class PredictValidationRouteTests(unittest.TestCase):
             self.assertIn("temperature_k", prediction)
             self.assertGreaterEqual(prediction["temperature_k"], 200.0)
             self.assertLessEqual(prediction["temperature_k"], 2000.0)
+
+    def test_post_predict_rejects_deeply_nested_json_with_400(self) -> None:
+        nested_json = b"[" * 1100 + b"]" * 1100
+        response = request_asgi(
+            self.app, "POST", "/api/v1/predict", raw_body=nested_json
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["error"]["code"], "BAD_REQUEST")
 
     def test_post_predict_rejects_non_object_json_with_400(self) -> None:
         resp = request_asgi(
