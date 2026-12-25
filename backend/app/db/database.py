@@ -1,13 +1,12 @@
-
 """SQLite database initialization and connection management."""
 
 from __future__ import annotations
 
 import os
 import sqlite3
+from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from collections.abc import Iterator
 
 
 class Database:
@@ -36,7 +35,7 @@ class Database:
             connection.close()
 
     def initialize(self) -> None:
-        """Create database tables if they do not already exist."""
+        """Create all backend persistence tables and indexes."""
         with self.connect() as connection:
             connection.execute(
                 """
@@ -52,11 +51,39 @@ class Database:
                 )
                 """
             )
-
             connection.execute(
                 """
                 CREATE INDEX IF NOT EXISTS
                 idx_simulation_runs_created_at
                 ON simulation_runs(created_at DESC)
+                """
+            )
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS inverse_jobs (
+                    job_id TEXT PRIMARY KEY,
+                    status TEXT NOT NULL
+                        CHECK (status IN ('queued', 'running', 'completed', 'failed')),
+                    request_json TEXT NOT NULL,
+                    result_json TEXT,
+                    error_json TEXT,
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    CHECK (
+                        (status = 'completed' AND result_json IS NOT NULL
+                            AND error_json IS NULL)
+                        OR (status = 'failed' AND error_json IS NOT NULL
+                            AND result_json IS NULL)
+                        OR (status IN ('queued', 'running')
+                            AND result_json IS NULL AND error_json IS NULL)
+                    )
+                )
+                """
+            )
+            connection.execute(
+                """
+                CREATE INDEX IF NOT EXISTS
+                idx_inverse_jobs_created_at
+                ON inverse_jobs(created_at DESC)
                 """
             )
