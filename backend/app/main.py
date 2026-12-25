@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from starlette.applications import Starlette
 from backend.app.api.runs import create_run, get_run, list_runs
+from backend.app.api.inverse import get_inverse_job, list_inverse_jobs, submit_inverse
 from backend.app.db.database import Database
 from backend.app.db.repository import RunRepository
+from backend.app.db.inverse_repository import InverseJobRepository
 from starlette.exceptions import HTTPException
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
@@ -96,6 +98,9 @@ def create_app(
         Route("/api/v1/runs", endpoint=create_run, methods=["POST"]),
         Route("/api/v1/runs", endpoint=list_runs, methods=["GET"]),
         Route("/api/v1/runs/{run_id:int}", endpoint=get_run, methods=["GET"]),
+        Route("/api/v1/inverse", endpoint=submit_inverse, methods=["POST"]),
+        Route("/api/v1/inverse/jobs", endpoint=list_inverse_jobs, methods=["GET"]),
+        Route("/api/v1/inverse/jobs/{job_id:str}", endpoint=get_inverse_job, methods=["GET"]),
     ]
 
     exception_handlers = {
@@ -113,6 +118,8 @@ def create_app(
     application.state.logger = logger
     application.state.model_manager = resolved_manager
     application.state.run_repository = RunRepository(Database())
+    application.state.inverse_job_repository = InverseJobRepository(Database())
+    application.state.inverse_model_adapter = None
     return application
 
 
