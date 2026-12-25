@@ -10,6 +10,12 @@ from typing import Any
 from backend.app.db.database import Database
 
 INVERSE_JOB_STATUSES = frozenset({"queued", "running", "completed", "failed"})
+_ALLOWED_TRANSITIONS = {
+    "queued": frozenset({"running", "failed"}),
+    "running": frozenset({"completed", "failed"}),
+    "completed": frozenset(),
+    "failed": frozenset(),
+}
 
 
 class InverseJobRepository:
@@ -21,6 +27,9 @@ class InverseJobRepository:
 
     def create_job(self, request: dict[str, Any]) -> dict[str, Any]:
         """Persist a new queued job and return its public representation."""
+        if not isinstance(request, dict):
+            raise ValueError("request must be a dictionary.")
+
         job_id = f"inverse_{uuid.uuid4().hex}"
         request_json = json.dumps(request, allow_nan=False)
 
@@ -46,9 +55,14 @@ class InverseJobRepository:
         result: dict[str, Any] | None = None,
         error: dict[str, Any] | None = None,
     ) -> dict[str, Any] | None:
-        """Update a job while enforcing valid state/result combinations."""
-        if status not in INVERSE_JOB_STATUSES:
+        """Update a job using the defined one-way lifecycle transitions."""
+        if not isinstance(status, str) or status not in INVERSE_JOB_STATUSES:
             raise ValueError(f"Unsupported inverse job status: {status!r}.")
+
+        if result is not None and not isinstance(result, dict):
+            raise ValueError("result must be a dictionary.")
+        if error is not None and not isinstance(error, dict):
+            raise ValueError("error must be a dictionary.")
 
         if status == "completed":
             if result is None or error is not None:
@@ -67,7 +81,21 @@ class InverseJobRepository:
         )
 
         with self.database.connect() as connection:
-            cursor = connection.execute(
+            row = connection.execute(
+                "SELECT status FROM inverse_jobs WHERE job_id = ?",
+                (job_id,),
+            ).fetchone()
+            if row is None:
+                return None
+
+            current_status = row["status"]
+            if status not in _ALLOWED_TRANSITIONS[current_status]:
+                raise ValueError(
+                    f"Invalid inverse job transition: "
+                    f"{current_status!r} -> {status!r}."
+                )
+
+            connection.execute(
                 """
                 UPDATE inverse_jobs
                 SET status = ?, result_json = ?, error_json = ?,
@@ -77,8 +105,6 @@ class InverseJobRepository:
                 (status, result_json, error_json, job_id),
             )
 
-        if cursor.rowcount == 0:
-            return None
         return self.get_job(job_id)
 
     def get_job(self, job_id: str) -> dict[str, Any] | None:
@@ -92,7 +118,11 @@ class InverseJobRepository:
 
     def list_jobs(self, limit: int = 50) -> list[dict[str, Any]]:
         """List newest inverse jobs, with a defensive limit check."""
-        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+        if (
+            isinstance(limit, bool)
+            or not isinstance(limit, int)
+            or not 1 <= limit <= 100
+        ):
             raise ValueError("limit must be an integer between 1 and 100.")
 
         with self.database.connect() as connection:
