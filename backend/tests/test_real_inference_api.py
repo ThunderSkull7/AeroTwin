@@ -18,7 +18,9 @@ class RealInferenceAPITests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if not CHECKPOINT.is_file():
-            raise FileNotFoundError(CHECKPOINT)
+            raise unittest.SkipTest(
+                f"Real checkpoint is not present in this checkout: {CHECKPOINT}"
+            )
 
         cls.adapter = PhysicalBenchmarkAdapter(
             checkpoint_path=CHECKPOINT,
