@@ -31,6 +31,7 @@ def request_asgi(
     path: str,
     headers: dict[str, str] | None = None,
     json_body: Any = None,
+    raw_body: bytes | None = None,
 ) -> ASGIResponse:
     """Execute a single HTTP request directly against an ASGI app via anyio."""
     raw_path, _, query = path.partition("?")
@@ -39,10 +40,16 @@ def request_asgi(
         for k, v in headers.items():
             encoded_headers.append((k.lower().encode("latin-1"), v.encode("latin-1")))
 
-    body_bytes = b""
+    if raw_body is not None and json_body is not None:
+        raise ValueError("Provide either json_body or raw_body, not both.")
+
+    body_bytes = raw_body if raw_body is not None else b""
     if json_body is not None:
         body_bytes = json.dumps(json_body).encode("utf-8")
-        encoded_headers.append((b"content-type", b"application/json"))
+
+    if json_body is not None or raw_body is not None:
+        if not any(name == b"content-type" for name, _ in encoded_headers):
+            encoded_headers.append((b"content-type", b"application/json"))
         encoded_headers.append((b"content-length", str(len(body_bytes)).encode("latin-1")))
 
     scope = {
