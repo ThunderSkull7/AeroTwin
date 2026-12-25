@@ -45,12 +45,14 @@ max for each measured case.
 - Keep raw JSON output with the environment details. Do not compare runs
   from different hardware as if they were controlled before/after results.
 
-## Measured CPU baseline — 2026-12-25
+## Measured CPU runs — 2026-12-25
 
-User-run benchmark on the Windows development laptop, using the real
+Both runs were supplied from the Windows development laptop using the real
 `aerotwin_physical_benchmark.pth` checkpoint, CPU device, 2 warmup requests
 and 10 measured requests per batch size. Python executable path indicated
 Python 3.12; PyTorch version and hardware model were not recorded.
+
+### Run 1
 
 One-time model load: **1.5502 ms**.
 
@@ -63,11 +65,32 @@ One-time model load: **1.5502 ms**.
 | 5,000 | 18.5656 | 18.9173 | 99.7208 | 104.7710 |
 | 20,000 | 81.6367 | 128.7745 | 329.8316 | 353.6732 |
 
-These values are an initial local baseline, not a cross-machine performance
-claim. The 20,000-row adapter timing has visibly greater spread than smaller
-batches; repeat the run and capture machine/PyTorch details before drawing
-optimization conclusions. The 20,000-row ASGI median is approximately
-329.8 ms in this in-process harness.
+### Run 2 (raw JSON requested)
+
+One-time model load: **2.2959 ms**. The command wrote
+`outputs/perf/prediction-cpu.json` in the user's local checkout.
+
+| Batch size | Adapter median (ms) | Adapter p95 (ms) | ASGI median (ms) | ASGI p95 (ms) |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 0.0313 | 0.0356 | 1.0747 | 1.2081 |
+| 32 | 0.2514 | 0.5433 | 1.1797 | 1.2794 |
+| 256 | 0.8219 | 1.0083 | 4.5307 | 4.8714 |
+| 1,000 | 3.2063 | 3.4233 | 16.1485 | 17.8688 |
+| 5,000 | 15.0598 | 16.4840 | 88.9346 | 90.3795 |
+| 20,000 | 69.0989 | 117.6128 | 310.1217 | 354.8135 |
+
+### Interpretation
+
+The two runs show broadly similar scaling with batch size. The second run's
+ASGI medians are lower for batches 1,000, 5,000 and 20,000, while small-batch
+timings differ modestly. At 20,000 rows, adapter p95 remains notably higher
+than its median in both runs, suggesting measurement variability worth
+investigating. Two ten-sample runs are not enough to establish a stable
+service-level objective or justify changing synchronization.
+
+The 20,000-row ASGI medians were approximately 329.8 ms and 310.1 ms in the
+two in-process runs. These are not network/production HTTP latency figures.
+The raw JSON for Run 2 is saved locally; it has not been committed to GitHub.
 
 ## Optimisation decision
 
@@ -79,11 +102,9 @@ post-change measurement exists.
 
 ## Current evidence status
 
-The benchmark harness is committed as reproducible tooling. The numeric
-baseline above was supplied from a successful user-run command on the local
-development machine. The raw JSON report was printed to the terminal but was
-not saved as a file. Network/browser latency and memory usage have not been
-measured.
+Two successful local CPU benchmark runs are now recorded. The benchmark
+harness is committed as reproducible tooling. Hardware model, memory usage,
+PyTorch version, and network/browser latency have not yet been measured.
 
 ## CI
 
