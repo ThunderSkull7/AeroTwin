@@ -46,6 +46,15 @@ class InverseApiTests(unittest.TestCase):
         self.assertEqual(response.json()["error"]["code"], "MODEL_UNAVAILABLE")
         self.assertEqual(self.repository.list_jobs(), [])
 
+    def test_submit_malformed_json_returns_bad_request(self):
+        for body in (b"{invalid-json", b"\\xff\\xfe"):
+            with self.subTest(body=body):
+                response = request_asgi(
+                    self.app, "POST", "/api/v1/inverse", raw_body=body
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.json()["error"]["code"], "BAD_REQUEST")
+
     def test_submit_invalid_request_returns_validation_error(self):
         payload = {**self.payload, "unexpected": True}
         response = request_asgi(
