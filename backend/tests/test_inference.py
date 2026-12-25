@@ -150,6 +150,24 @@ class ModelManagerTests(unittest.TestCase):
             with self.assertRaises(ModelUnavailableError):
                 manager.predict([[-0.03, 0.015, 0.01, 2.5]], allow_mock=False)
 
+    def test_malformed_adapter_outputs_raise_execution_error(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            ckpt = Path(tmp_dir) / "heat_pinn.pth"
+            ckpt.write_bytes(b"ok")
+
+            malformed_outputs = ([None], [True], [10**10000], ["not-a-number"])
+            for bad_output in malformed_outputs:
+                with self.subTest(output_type=type(bad_output[0]).__name__):
+                    manager = ModelManager(
+                        model_path=ckpt,
+                        loader_fn=lambda path, dev, out=bad_output: _FakeRealAdapter(
+                            path, dev, outputs=out
+                        ),
+                    )
+                    manager.load_model()
+                    with self.assertRaises(InferenceExecutionError):
+                        manager.predict([[0.0, 0.0, 0.0, 1.0]])
+
     def test_inference_error_cases_raise_execution_error(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             ckpt = Path(tmp_dir) / "heat_pinn.pth"
