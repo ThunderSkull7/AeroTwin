@@ -49,7 +49,7 @@ async def predict(request: Request) -> JSONResponse:
         raw_body = await request.body()
         payload = json.loads(raw_body.decode("utf-8"))
 
-    except (UnicodeDecodeError, json.JSONDecodeError):
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
         return _error_response(
             status_code=400,
             code="BAD_REQUEST",
