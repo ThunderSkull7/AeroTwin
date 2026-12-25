@@ -114,3 +114,48 @@ and pull requests targeting `main`. Real-checkpoint integration tests are
 skipped only when the checkpoint file is absent from the checkout; they run
 when the artifact is present. CI status must be read from the actual workflow
 run and must not be inferred from the workflow file's presence.
+
+## Concurrent request and memory stress test
+
+The concurrent stress harness is
+`scripts/perf/stress_prediction_api.py`. It shares one loaded real
+`ModelManager` across worker threads and checks every response for HTTP
+success, exact prediction count, complete prediction records, and
+`is_mock=false`. A failed request or incorrect response makes the process
+exit non-zero.
+
+Run from the repository root:
+
+```powershell
+python -m scripts.perf.stress_prediction_api --device cpu --batch-size 1000 --concurrency 1,2,4,8 --requests 40
+```
+
+The default output is `outputs/perf/prediction-stress.json`. For an
+optional process RSS snapshot, install `psutil` in the active environment:
+
+```powershell
+python -m pip install psutil
+```
+
+The report includes latency distribution and throughput for each
+concurrency level, request failures, before/after RSS, and Python
+`tracemalloc` current/peak allocations. RSS is only sampled before and
+after each full run; it is not peak RSS. `tracemalloc` excludes most native
+PyTorch tensor allocations, so neither metric alone is total peak process
+memory. GPU memory is not measured by this script.
+
+The harness invokes the ASGI application in-process, so it is useful for
+checking shared-manager thread safety and application-level contention but
+does not represent socket/network latency or a production server worker
+configuration. It intentionally does not change the model manager's
+lifecycle lock. Test the 20,000-row maximum separately and cautiously, for
+example with `--batch-size 20000 --concurrency 1,2 --requests 5`, before
+trying higher concurrency at that payload size.
+
+No concurrent benchmark results are claimed until the script is run on the
+checkpoint-equipped development machine. The benchmark helper tests cover
+percentile calculation and response-integrity checks; execute them with:
+
+```powershell
+python -m unittest backend.tests.test_stress_prediction_benchmark -v
+```
