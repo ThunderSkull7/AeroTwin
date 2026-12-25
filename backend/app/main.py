@@ -69,8 +69,13 @@ async def _unhandled_exception_handler(request: Request, exc: Exception) -> JSON
 def create_app(
     settings: Settings | None = None,
     model_manager: ModelManager | None = None,
+    database: Database | None = None,
 ) -> Starlette:
-    """Construct and configure the Starlette ASGI application."""
+    """Construct and configure the Starlette ASGI application.
+
+    A database may be injected by tests or embedding applications. When omitted,
+    the standard environment-configured SQLite database is used.
+    """
     resolved_settings = settings if settings is not None else load_settings()
     logger = configure_logging(resolved_settings.log_level)
 
@@ -114,12 +119,12 @@ def create_app(
         middleware=middleware,
         exception_handlers=exception_handlers,
     )
-    database = Database()
+    resolved_database = database or Database()
     application.state.settings = resolved_settings
     application.state.logger = logger
     application.state.model_manager = resolved_manager
-    application.state.run_repository = RunRepository(database)
-    application.state.inverse_job_repository = InverseJobRepository(database)
+    application.state.run_repository = RunRepository(resolved_database)
+    application.state.inverse_job_repository = InverseJobRepository(resolved_database)
     application.state.inverse_model_adapter = None
     return application
 
