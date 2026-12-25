@@ -47,7 +47,8 @@ class InverseApiTests(unittest.TestCase):
         self.assertEqual(self.repository.list_jobs(), [])
 
     def test_submit_malformed_json_returns_bad_request(self):
-        for body in (b"{invalid-json", b"\xff\xfe"):
+        nested_json = b"[" * 1100 + b"]" * 1100
+        for body in (b"{invalid-json", b"\xff\xfe", nested_json):
             with self.subTest(body=body):
                 response = request_asgi(
                     self.app, "POST", "/api/v1/inverse", raw_body=body
