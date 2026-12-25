@@ -203,3 +203,26 @@ test('getMockHeatmapAvailability keeps mesh neutral when no per-vertex mock data
   assert.equal(withVertices.available, true)
   assert.equal(withVertices.reason, null)
 })
+
+test('getPlaybackStatusView recovers cleanly from error to Synced when a later request succeeds', () => {
+  const failed = getPlaybackStatusView({
+    selectedTimeS: 6,
+    displayedTimeS: 5,
+    viewerStatus: 'error',
+    viewerError: 'Request timed out.',
+  })
+  assert.equal(failed.isFailed, true)
+  assert.equal(failed.badgeLabel, 'Unavailable')
+  assert.equal(failed.displayedLabel, '5 s')
+  assert.equal(failed.selectedLabel, '6 s')
+
+  const recovered = getPlaybackStatusView({
+    selectedTimeS: 6,
+    displayedTimeS: 6,
+    viewerStatus: 'ready',
+  })
+  assert.equal(recovered.isFailed, false)
+  assert.equal(recovered.isSynced, true)
+  assert.equal(recovered.badgeLabel, 'Synced')
+  assert.equal(recovered.displayedLabel, '6 s')
+})
