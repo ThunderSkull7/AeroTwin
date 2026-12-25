@@ -33,7 +33,7 @@ async def submit_inverse(request: Request) -> JSONResponse:
 
     try:
         payload = json.loads((await request.body()).decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError):
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
         return _error(400, "BAD_REQUEST", "Request body must be valid UTF-8 JSON.")
 
     try:
