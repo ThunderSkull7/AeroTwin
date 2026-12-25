@@ -60,7 +60,7 @@ class InverseApiTests(unittest.TestCase):
             "observations": [
                 {
                     **self.payload["observations"][0],
-                    "sensor_temperature": 10**10000,
+                    "sensor_temperature": 10**400,
                 }
             ],
         }
