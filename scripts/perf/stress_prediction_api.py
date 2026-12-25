@@ -215,7 +215,7 @@ def main() -> int:
     rendered = json.dumps(report, indent=2, allow_nan=False)
     print(rendered)
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(rendered + "\\n", encoding="utf-8")
+    args.output.write_text(rendered + "\n", encoding="utf-8")
     return 1 if any(item["failed_requests"] for item in results) else 0
 
 
