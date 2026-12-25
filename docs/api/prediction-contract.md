@@ -22,6 +22,9 @@ It covers:
 | POST | `/api/v1/runs` | Create a stored prediction run |
 | GET | `/api/v1/runs` | List prediction runs |
 | GET | `/api/v1/runs/{run_id}` | Retrieve a prediction run |
+| POST | `/api/v1/inverse` | Validate inverse sensor observations; execution remains unavailable until Shafi's adapter contract is connected |
+| GET | `/api/v1/inverse/jobs` | List persisted inverse jobs |
+| GET | `/api/v1/inverse/jobs/{job_id}` | Retrieve an inverse job |
 
 This document focuses on `/api/v1/predict`.
 
@@ -90,6 +93,22 @@ The API also accepts a `coordinates` array.
 ```
 
 The maximum accepted batch size is 20,000 coordinate records.
+
+### 3.4 Selected-timestamp playback
+
+There is no separate timestamp route in the current API. The selected-time workflow uses the same batch endpoint and includes the selected scalar time as `t` in every coordinate record. This is the request shape used by the current frontend adapter:
+
+```json
+{
+  "coordinates": [
+    {"x": -0.03, "y": 0.015, "z": 0.01, "t": 5.0},
+    {"x": -0.02, "y": 0.01, "z": 0.01, "t": 5.0}
+  ],
+  "options": {"allow_mock": false}
+}
+```
+
+The backend validates every `t` in the inclusive 0–10 second window and preserves coordinate order in the response. A dedicated `/api/v1/predict/timestamp` endpoint or mesh-cache protocol remains a separate design decision; it is not silently introduced as a breaking API change.
 
 The single-coordinate fields and `coordinates` array must not be supplied together.
 
@@ -292,8 +311,9 @@ The two-record batch returned `994.6711391210556 K` and `897.3217114806175 K`.
 - Clients should handle non-success HTTP responses using the documented error envelope.
 - Clients should inspect `is_mock` before treating a result as trained-model output.
 - Batch requests must respect the 20,000-record limit.
-- The backend currently registers health, prediction, and run-management routes.
-- Timestamp and inverse-problem routes are not currently registered.
+- The backend registers health, forward prediction, simulation-run management, and inverse-job routes.
+- Selected-time playback is supported through `POST /api/v1/predict` by supplying `t` per coordinate; no dedicated timestamp route is registered.
+- Inverse submission and job retrieval/listing routes are registered, but inverse model execution is pending the model-owner adapter contract.
 - Model accuracy and physical validity require separate evaluation against suitable reference data.
 - Full-suite test results must be recorded separately from targeted integration test results.
 
