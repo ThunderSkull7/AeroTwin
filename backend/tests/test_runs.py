@@ -124,6 +124,28 @@ class SimulationRunTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 400)
 
+    def test_oversized_duration_is_rejected_without_server_error(self) -> None:
+        response = request_asgi(
+            self.app,
+            "POST",
+            "/api/v1/runs",
+            raw_body=(
+                b'{"status":"completed","coordinates":[{}],"predictions":[{}],'
+                b'"model":{},"duration_ms":' + b"9" * 500 + b"}"
+            ),
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_non_finite_nested_run_data_is_rejected(self) -> None:
+        payload = {
+            **self.payload,
+            "predictions": [{"temperature_k": float("nan")}],
+        }
+        response = request_asgi(
+            self.app, "POST", "/api/v1/runs", json_body=payload
+        )
+        self.assertEqual(response.status_code, 400)
+
     def test_mismatched_prediction_count_is_rejected(self) -> None:
         payload = {
             **self.payload,
