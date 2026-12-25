@@ -8,7 +8,6 @@ from pathlib import Path
 
 from backend.app.core.config import Settings
 from backend.app.db.database import Database
-from backend.app.db.inverse_repository import InverseJobRepository
 from backend.app.main import create_app
 from backend.tests.asgi_client import request_asgi
 
@@ -16,13 +15,12 @@ from backend.tests.asgi_client import request_asgi
 class InverseApiTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temp_dir = tempfile.TemporaryDirectory()
-        self.repository = InverseJobRepository(
-            Database(Path(self.temp_dir.name) / "inverse_api.db")
-        )
+        self.database = Database(Path(self.temp_dir.name) / "inverse_api.db")
         self.app = create_app(
-            Settings(environment="test", log_level="WARNING")
+            Settings(environment="test", log_level="WARNING"),
+            database=self.database,
         )
-        self.app.state.inverse_job_repository = self.repository
+        self.repository = self.app.state.inverse_job_repository
         self.payload = {
             "observations": [
                 {
@@ -76,6 +74,15 @@ class InverseApiTests(unittest.TestCase):
             self.app, "GET", "/api/v1/inverse/jobs/inverse_missing"
         )
         self.assertEqual(response.status_code, 404)
+
+    def test_invalid_list_limit_returns_400(self):
+        for value in ("0", "101", "not-an-integer"):
+            with self.subTest(limit=value):
+                response = request_asgi(
+                    self.app, "GET", f"/api/v1/inverse/jobs?limit={value}"
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.json()["error"]["code"], "BAD_REQUEST")
 
 
 if __name__ == "__main__":
