@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -170,6 +171,50 @@ class InverseJobRepositoryTests(unittest.TestCase):
             with self.subTest(limit=invalid_limit):
                 with self.assertRaises(ValueError):
                     self.repository.list_jobs(limit=invalid_limit)  # type: ignore[arg-type]
+
+    def test_concurrent_transitions_allow_only_one_winner(self) -> None:
+        job = self.repository.create_job(self.request)
+        barrier = threading.Barrier(2)
+        outcomes: list[str] = []
+        errors: list[Exception] = []
+
+        def transition(target: str) -> None:
+            try:
+                barrier.wait(timeout=2)
+                self.repository.update_job(job["job_id"], status=target)
+                outcomes.append(target)
+            except Exception as exc:
+                errors.append(exc)
+
+        threads = [
+            threading.Thread(target=transition, args=("running",)),
+            threading.Thread(target=transition, args=("failed",)),
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=5)
+
+        self.assertTrue(all(not thread.is_alive() for thread in threads))
+        self.assertEqual(len(outcomes), 1)
+        self.assertEqual(len(errors), 1)
+        self.assertIsInstance(errors[0], ValueError)
+        self.assertEqual(self.repository.get_job(job["job_id"])["status"], outcomes[0])
+
+    def test_terminal_payloads_reject_non_finite_values(self) -> None:
+        job = self.repository.create_job(self.request)
+        self.repository.update_job(job["job_id"], status="running")
+
+        with self.assertRaises(ValueError):
+            self.repository.update_job(
+                job["job_id"], status="completed", result={"estimated_k": math.nan}
+            )
+        with self.assertRaises(ValueError):
+            self.repository.update_job(
+                job["job_id"], status="failed", error={"code": math.inf}
+            )
+
+        self.assertEqual(self.repository.get_job(job["job_id"])["status"], "running")
 
     def test_job_persists_between_repository_instances(self) -> None:
         created = self.repository.create_job(self.request)
