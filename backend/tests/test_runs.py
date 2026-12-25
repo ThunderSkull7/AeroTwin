@@ -124,6 +124,13 @@ class SimulationRunTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 400)
 
+    def test_create_run_rejects_invalid_utf8_with_400(self) -> None:
+        response = request_asgi(
+            self.app, "POST", "/api/v1/runs", raw_body=b"\xff\xfe"
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["error"]["code"], "INVALID_SIMULATION_RUN")
+
     def test_oversized_duration_is_rejected_without_server_error(self) -> None:
         response = request_asgi(
             self.app,
