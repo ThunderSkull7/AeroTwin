@@ -99,6 +99,13 @@ class ValidationUnitTests(unittest.TestCase):
         with self.assertRaises(PayloadValidationError):
             validate_prediction_payload({"coordinates": oversized})
 
+    def test_accepts_batch_at_exact_maximum_size(self) -> None:
+        point = {"x": -0.03, "y": 0.01, "z": 0.01, "t": 1.0}
+        result = validate_prediction_payload(
+            {"coordinates": [point] * MAX_BATCH_SIZE}
+        )
+        self.assertEqual(len(result.coordinates), MAX_BATCH_SIZE)
+
     def test_domain_bounds_can_be_opted_out_while_keeping_time_window(self) -> None:
         result = validate_prediction_payload(
             {
