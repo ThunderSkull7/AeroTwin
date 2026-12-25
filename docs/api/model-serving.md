@@ -213,4 +213,4 @@ Frontend integration should follow the documented prediction API contract.
 
 **Serving device:** CPU
 
-**Verified mode:** Real inference
+**Verified mode:** Real inference           
