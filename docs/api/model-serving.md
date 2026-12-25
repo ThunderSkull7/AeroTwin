@@ -111,8 +111,11 @@ The backend currently registers these relevant endpoints:
 | POST | `/api/v1/runs` | Create a stored prediction run |
 | GET | `/api/v1/runs` | List prediction runs |
 | GET | `/api/v1/runs/{run_id}` | Retrieve a prediction run |
+| POST | `/api/v1/inverse` | Validate inverse observations; returns 503 until model adapter integration is agreed |
+| GET | `/api/v1/inverse/jobs` | List inverse jobs |
+| GET | `/api/v1/inverse/jobs/{job_id}` | Retrieve an inverse job |
 
-Timestamp and inverse-problem routes are not currently registered in the application.
+Selected-timestamp prediction is supported through the existing `POST /api/v1/predict` batch contract: each coordinate includes its requested `t` value. A dedicated timestamp endpoint is not registered; the frontend currently uses the existing batch endpoint. Inverse submission and job-management routes are registered, but model execution is deliberately unavailable until Shafi's actual adapter contract is supplied.
 
 Refer to `docs/api/prediction-contract.md` for request fields, response structures, units, validation rules, and error responses.
 
@@ -194,7 +197,7 @@ A test passing with mock fallback does not prove that the trained checkpoint loa
 - The current local serving configuration uses CPU inference.
 - The physical benchmark checkpoint must remain available at the configured path.
 - Model accuracy and physical validity require separate evaluation against suitable reference data.
-- The inverse-problem workflow remains outside the currently registered API routes.
+- Inverse request validation and job persistence are implemented, but inverse PINN execution remains pending the model-owner interface.
 - Full-suite verification should be recorded separately from targeted test results.
 
 ## 12. Ownership and Integration
