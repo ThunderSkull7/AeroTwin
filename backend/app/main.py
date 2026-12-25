@@ -114,11 +114,12 @@ def create_app(
         middleware=middleware,
         exception_handlers=exception_handlers,
     )
+    database = Database()
     application.state.settings = resolved_settings
     application.state.logger = logger
     application.state.model_manager = resolved_manager
-    application.state.run_repository = RunRepository(Database())
-    application.state.inverse_job_repository = InverseJobRepository(Database())
+    application.state.run_repository = RunRepository(database)
+    application.state.inverse_job_repository = InverseJobRepository(database)
     application.state.inverse_model_adapter = None
     return application
 
