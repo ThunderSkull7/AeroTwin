@@ -58,3 +58,12 @@ latency or memory result is claimed by the repository change itself: run it
 on the machine that has the trained checkpoint and record the generated
 report. The GitHub source-inspection environment used for this change does
 not execute the repository or expose the local checkpoint.
+
+## CI
+
+The repository now defines `.github/workflows/backend-tests.yml` to run
+`python -m unittest discover -s backend/tests -v` on pushes to `sairam`
+and pull requests targeting `main`. Real-checkpoint integration tests are
+skipped only when the checkpoint file is absent from the checkout; they run
+when the artifact is present. CI status must be read from the actual workflow
+run and must not be inferred from the workflow file's presence.
