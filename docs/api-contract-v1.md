@@ -61,7 +61,8 @@ Returns `200 OK`:
 - Returns `200 OK` with `count` and `runs`.
 
 ## 3. Not Defined in Current Code
-- Dedicated `/api/v1/predict/timestamp` endpoint.
+- Dedicated `/api/v1/predict/timestamp` endpoint; selected-time inference is currently expressed through `POST /api/v1/predict` with per-coordinate `t` values.
+- Inverse-model execution contract and completed/failed job orchestration; the routes exist but POST submission returns 503 until the adapter is connected.
 - Dedicated HTTP `504` timeout error envelope.
 - Pagination `offset` or max-runs/max-points DB cap on `/api/v1/runs`.
 - Service `version` field in `GET /health` and `model.version` field in `ModelStatus.to_health_dict()`.
