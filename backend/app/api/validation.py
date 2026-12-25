@@ -75,7 +75,13 @@ def _validate_number(value: Any, field: str) -> float:
             ],
         )
 
-    numeric = float(value)
+    try:
+        numeric = float(value)
+    except (OverflowError, ValueError):
+        raise PayloadValidationError(
+            f"Field '{field}' must be finite.",
+            details=[{"field": field, "reason": "must_be_finite"}],
+        ) from None
 
     if not math.isfinite(numeric):
         raise PayloadValidationError(
