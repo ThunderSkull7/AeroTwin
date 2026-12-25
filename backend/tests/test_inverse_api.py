@@ -1,0 +1,82 @@
+"""ASGI tests for the inverse API routes."""
+
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from backend.app.core.config import Settings
+from backend.app.db.database import Database
+from backend.app.db.inverse_repository import InverseJobRepository
+from backend.app.main import create_app
+from backend.tests.asgi_client import request_asgi
+
+
+class InverseApiTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.repository = InverseJobRepository(
+            Database(Path(self.temp_dir.name) / "inverse_api.db")
+        )
+        self.app = create_app(
+            Settings(environment="test", log_level="WARNING")
+        )
+        self.app.state.inverse_job_repository = self.repository
+        self.payload = {
+            "observations": [
+                {
+                    "sensor_id": "sensor_001",
+                    "x": -0.03,
+                    "y": 0.015,
+                    "z": 0.01,
+                    "t": 2.5,
+                    "sensor_temperature": 850.0,
+                }
+            ],
+            "config": {"initial_k": 20.0, "epochs": 1000},
+        }
+
+    def tearDown(self) -> None:
+        self.temp_dir.cleanup()
+
+    def test_submit_valid_request_reports_model_unavailable_until_adapter_exists(self):
+        response = request_asgi(
+            self.app, "POST", "/api/v1/inverse", json_body=self.payload
+        )
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json()["error"]["code"], "MODEL_UNAVAILABLE")
+        self.assertEqual(self.repository.list_jobs(), [])
+
+    def test_submit_invalid_request_returns_validation_error(self):
+        payload = {**self.payload, "unexpected": True}
+        response = request_asgi(
+            self.app, "POST", "/api/v1/inverse", json_body=payload
+        )
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.json()["error"]["code"], "VALIDATION_ERROR")
+
+    def test_list_inverse_jobs(self):
+        created = self.repository.create_job(self.payload)
+        response = request_asgi(self.app, "GET", "/api/v1/inverse/jobs")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["count"], 1)
+        self.assertEqual(response.json()["jobs"][0]["job_id"], created["job_id"])
+
+    def test_get_inverse_job(self):
+        created = self.repository.create_job(self.payload)
+        response = request_asgi(
+            self.app, "GET", f"/api/v1/inverse/jobs/{created['job_id']}"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["job"]["job_id"], created["job_id"])
+
+    def test_missing_inverse_job_returns_404(self):
+        response = request_asgi(
+            self.app, "GET", "/api/v1/inverse/jobs/inverse_missing"
+        )
+        self.assertEqual(response.status_code, 404)
+
+
+if __name__ == "__main__":
+    unittest.main()
