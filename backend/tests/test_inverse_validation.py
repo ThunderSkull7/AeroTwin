@@ -35,6 +35,32 @@ class InverseValidationTests(unittest.TestCase):
         self.assertEqual(result.observations[0]["sensor_id"], "sensor_001")
         self.assertEqual(result.observations[0]["sensor_temperature"], 850.0)
 
+    def test_accepts_inclusive_conductivity_and_measurement_boundaries(self):
+        for conductivity in (5.0, 40.0):
+            payload = valid_payload()
+            payload["config"]["initial_k"] = conductivity
+            self.assertEqual(validate_inverse_payload(payload).initial_k, conductivity)
+
+        payload = valid_payload()
+        observation = payload["observations"][0]
+        observation.update(
+            x=-0.067045,
+            y=-0.000997,
+            z=0.0,
+            t=0.0,
+            sensor_temperature=200.0,
+        )
+        validate_inverse_payload(payload)
+
+        observation.update(
+            x=0.001,
+            y=0.038,
+            z=0.020,
+            t=10.0,
+            sensor_temperature=2000.0,
+        )
+        validate_inverse_payload(payload)
+
     def test_rejects_non_object_and_unknown_top_level_fields(self):
         for payload in ([], {"observations": [], "config": {}, "density": 1}):
             with self.subTest(payload=payload):
@@ -66,6 +92,12 @@ class InverseValidationTests(unittest.TestCase):
                 with self.assertRaises(InversePayloadValidationError):
                     validate_inverse_payload(payload)
 
+    def test_rejects_integer_too_large_to_convert_to_float(self):
+        payload = valid_payload()
+        payload["observations"][0]["sensor_temperature"] = 10**10000
+        with self.assertRaises(InversePayloadValidationError):
+            validate_inverse_payload(payload)
+
     def test_rejects_coordinate_outside_domain(self):
         payload = valid_payload()
         payload["observations"][0]["x"] = 0.002
@@ -73,10 +105,10 @@ class InverseValidationTests(unittest.TestCase):
             validate_inverse_payload(payload)
 
     def test_rejects_invalid_initial_conductivity_and_epochs(self):
-        for initial_k in (True, 4.99, 40.01, math.nan):
+        for initial_k in (True, 4.99, 40.01, math.nan, 10**10000):
             payload = valid_payload()
             payload["config"]["initial_k"] = initial_k
-            with self.subTest(initial_k=initial_k):
+            with self.subTest(initial_k="oversized" if isinstance(initial_k, int) and initial_k > 10**100 else initial_k):
                 with self.assertRaises(InversePayloadValidationError):
                     validate_inverse_payload(payload)
 
