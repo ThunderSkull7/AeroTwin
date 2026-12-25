@@ -116,6 +116,7 @@ export default function App() {
   const [mappingKey, setMappingKey] = useState(0)
   const [label, setLabel] = useState('AeroTwin Simulation')
   const legendState = getLegendDisplayState(viewerTemperatureRange)
+  const modelInfoVersions = getModelInfoVersions(health, prediction)
   const liveAnalytics = getLiveAnalyticsState({ loading, error, prediction })
   const useDevMock = import.meta.env.DEV && devDatasetKey !== 'empty'
   const useMockPlayback = playbackSource === 'mock'
@@ -476,12 +477,12 @@ export default function App() {
 
             <div className="model-row">
               <span>Backend version</span>
-              <strong>{getModelInfoVersions(health, prediction).backendVersion}</strong>
+              <strong>{modelInfoVersions.backendVersion}</strong>
             </div>
 
             <div className="model-row">
               <span>Model version</span>
-              <strong>{getModelInfoVersions(health, prediction).modelVersion}</strong>
+              <strong>{modelInfoVersions.modelVersion}</strong>
             </div>
 
             <div className="model-row">

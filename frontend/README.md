@@ -1,37 +1,40 @@
-# Frontend
+# AeroTwin Frontend
 
 **Owner:** Shahab (`shahab`)
 
-## Tooling & Versions
+React dashboard, Three.js turbine-blade viewer, Plotly temperature charts, and 0–10 s playback controls for AeroTwin.
 
-- **Package manager:** npm `11.6.0` (Node.js `v26.1.0`)
-- **Framework:** React `^19.0.0` (`react`, `react-dom`)
-- **3D Engine:** Three.js (`three` with `OrbitControls` addon)
-- **Build tool:** Vite `^6.2.0` (`@vitejs/plugin-react` `^4.3.4`)
+## Stack
+
+- **Runtime / Package Manager:** Node.js, npm
+- **UI:** React 19
+- **3D Viewer:** Three.js (`OrbitControls`, `STLLoader`)
+- **Charts:** `plotly.js-dist-min` (lazy-loaded)
+- **Build Tool:** Vite 6
 
 ## Commands
 
 Run from `frontend/`:
 
 - `npm install` — Install dependencies
-- `npm run dev` — Start the Vite development server
+- `npm test` — Run unit tests (`node --test "src/**/*.test.js"`)
+- `npm run dev` — Start the dev server on `http://localhost:5173`
 - `npm run build` — Build for production (`dist/`)
-- `npm run preview` — Preview the production build locally
+- `npm run demo` — Build and serve preview on port `5173` (matches default backend CORS; do not run alongside `npm run dev`)
 
-## Week 1 Status & Known Limitations
+## Structure
 
-- **Completed (Days 1–7):** React/Vite dashboard shell, reusable UI components, section navigation, Three.js scene with `OrbitControls` and `Reset view`, `data/meshes/turbine_blade.stl` loading with display-only centering, and `ModelInfoPanel` / placeholder temperature & analytics regions.
-- **Known Limitations:**
-  - Temperature & Legend, Analytics, and Model & Prediction Info remain placeholders until backend API integration in Week 2.
-  - `npm run build` and `git diff --check` pass, but live browser inspection (navigation, orbit/zoom/pan, reset view, `ModelInfoPanel` state rendering, error-state recovery, and desktop/narrow-width screenshots) remains pending because Chrome remote debugging (`DevToolsActivePort`) is unavailable in this environment.
-- **Week 2 Integration Dependencies:**
-  - **Sai Ram (Backend):** Finalize `/api/v1/predict` response shape, `MAX_BATCH_SIZE` (`20000` proposed), and CORS/mock-mode contract in `docs/api/prediction-contract.md`.
-  - **Samarth (Math & Data):** Confirm final `turbine_blade.stl` physical bounds, coordinate orientation, and Kelvin (`K`) units.
+- `src/app/` — Dashboard layout, state wiring, and API lifecycle (`App.jsx`, `App.css`)
+- `src/components/` — Reusable UI primitives (`StatusBadge`, `SectionPanel`, `MetricItem`, `EmptyState`)
+- `src/features/viewer/` — Three.js STL viewer, Turbo colour scale (`300–1300 K`), and validity checks (`200–2000 K`)
+- `src/features/analytics/` — Plotly temperature chart, model status panel, and axis/data helpers
+- `src/features/playback/` — 0–10 s slider, stale-safe live request controller, labeled mock samples, and sensor-marker gate
+- `src/services/` — Backend API client (`/health`, `/api/v1/predict`, run save payload helper)
 
-## Intended Contents
+## Current Scope & Limitations
 
-- `public/` — Static public assets.
-- `src/app/` — Application shell, routing, and top-level layout.
-- `src/components/` — Reusable UI components.
-- `src/features/` — Feature modules (dashboard, Three.js 3D viewer, Plotly charts, visualizations).
-- `src/services/` — Backend API client and data-fetching services.
+- Core physics scope is **3D transient heat conduction** over `0–10 s` in Kelvin (`K`). Coupled Navier–Stokes and thermal stress remain out of scope pending mentor approval.
+- Validity limits (`200–2000 K`) are kept separate from the fixed Turbo colour scale (`300–1300 K`).
+- Mock playback data is explicitly labeled and never presented as live PINN output; the 3D mesh stays neutral when no validated per-vertex predictions exist.
+- Sensor markers remain pending physical blade-to-sensor validation (`data/sensors/sensors_manifest.json` contains 24 synthetic/mock probes).
+- Automated tests and production builds pass; live-browser visual QA is not available in this environment.
