@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Callable
 
 from backend.app.core.config import Settings
+from backend.app.inference import ModelManager
 from backend.app.inference.physical_benchmark_adapter import PhysicalBenchmarkAdapter
 from backend.app.main import create_app
 from backend.tests.asgi_client import request_asgi
@@ -95,16 +96,23 @@ def main() -> int:
         parser.error(f"Checkpoint not found: {args.checkpoint}")
 
     adapter = PhysicalBenchmarkAdapter(args.checkpoint, device=args.device)
+    manager = ModelManager(
+        model_path=args.checkpoint,
+        device=args.device,
+        allow_mock_fallback=False,
+        loader_fn=lambda _path, _device: adapter,
+    )
     load_started = time.perf_counter()
-    adapter.load()
+    load_status = manager.load_model()
     model_load_ms = (time.perf_counter() - load_started) * 1000.0
+    if load_status.mode != "real":
+        raise RuntimeError(f"Real checkpoint did not become ready: {load_status}")
 
     settings = Settings(
-        model_path=str(args.checkpoint),
         allow_mock_fallback=False,
         model_device=args.device,
     )
-    app = create_app(settings=settings)
+    app = create_app(settings=settings, model_manager=manager)
 
     results = []
     for size in sizes:
