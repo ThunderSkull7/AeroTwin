@@ -233,16 +233,32 @@ class ModelManager:
                 "Model inference execution failed."
             ) from exc
 
-        if len(outputs) != len(coordinates):
+        try:
+            output_count = len(outputs)
+        except (TypeError, AttributeError) as exc:
             raise InferenceExecutionError(
-                f"Inference output count ({len(outputs)}) does not match "
+                "Inference adapter must return a sized sequence of temperatures."
+            ) from exc
+
+        if output_count != len(coordinates):
+            raise InferenceExecutionError(
+                f"Inference output count ({output_count}) does not match "
                 f"input count ({len(coordinates)})."
             )
 
         validated: list[float] = []
 
         for index, value in enumerate(outputs):
-            temperature = float(value)
+            if isinstance(value, bool):
+                raise InferenceExecutionError(
+                    f"Inference produced a non-numeric temperature at index {index}."
+                )
+            try:
+                temperature = float(value)
+            except (TypeError, ValueError, OverflowError) as exc:
+                raise InferenceExecutionError(
+                    f"Inference produced an invalid temperature at index {index}."
+                ) from exc
 
             if not math.isfinite(temperature):
                 raise InferenceExecutionError(
