@@ -81,6 +81,9 @@ class InverseJobRepository:
         )
 
         with self.database.connect() as connection:
+            # Serialize lifecycle transitions so concurrent workers cannot both
+            # observe the same prior state and overwrite one another.
+            connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
                 "SELECT status FROM inverse_jobs WHERE job_id = ?",
                 (job_id,),
