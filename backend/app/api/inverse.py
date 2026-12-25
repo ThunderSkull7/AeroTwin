@@ -9,8 +9,6 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from backend.app.api.inverse_validation import (
-    DENSITY_KG_M3,
-    SPECIFIC_HEAT_J_KG_K,
     InversePayloadValidationError,
     validate_inverse_payload,
 )
@@ -53,8 +51,11 @@ async def submit_inverse(request: Request) -> JSONResponse:
 
     # The model owner's execution contract (sync/async and result schema) is
     # still pending. Do not invoke an assumed method or create a stuck job.
-    logger.warning(
-        "Inverse request validated but adapter integration contract is pending."
+    logger.info(
+        "Inverse request validated; adapter execution contract pending "
+        "(observations=%d, epochs=%d).",
+        len(validated.observations),
+        validated.epochs,
     )
     return _error(
         503,
