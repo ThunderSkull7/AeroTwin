@@ -45,7 +45,8 @@ The work below does not claim that tests were executed in this environment. Test
 - Simulation-run status validation now rejects non-string values safely.
 - Simulation-run duration validation safely handles integer-to-float overflow.
 - SQLite run persistence now serializes coordinates, predictions and model metadata with `allow_nan=False`; non-finite values cannot be stored as JSON.
-- Regression tests were added for oversized numeric inputs, deeply nested JSON, oversized run duration, and non-finite nested run data.
+- Regression tests were added for oversized numeric inputs, deeply nested JSON, invalid UTF-8 bodies, oversized run duration, and non-finite nested run data.
+- Real-checkpoint integration coverage now explicitly exercises selected-time batch inference at both inclusive time-window boundaries (0 and 10 seconds), a middle timestamp, and preserves input order while comparing API output to direct model output.
 - Prediction and model-serving docs now list the inverse routes and accurately describe selected-time playback through the existing prediction endpoint.
 - API v1 working notes now distinguish the selected-time route decision from the currently implemented request format.
 
@@ -80,10 +81,11 @@ The work below does not claim that tests were executed in this environment. Test
 ## Next backend actions
 
 1. Obtain Shafi's real inverse adapter contract and integrate it without changing his training implementation.
-2. Decide with Shafi/Shahab whether a dedicated timestamp endpoint or mesh caching is necessary; do not duplicate the existing working request path without a requirement.
+2. Obtain and record the actual real-checkpoint test execution result for the new selected-time boundary test and the complete backend suite.
 3. Execute the full backend test suite and real-checkpoint tests in the local project environment; record actual output.
 4. Run the integrated application and verify selected times at 0, an intermediate value, and 10 seconds; record frontend/browser evidence.
-5. Add a measured latency baseline and batch/resource stress results before claiming optimisation.
+5. Decide with Shafi/Shahab whether a dedicated timestamp endpoint or mesh caching is necessary; do not duplicate the existing working request path without a requirement.
+6. Add a measured latency baseline and batch/resource stress results before claiming optimisation.
 
 ## Branch and release safety
 
