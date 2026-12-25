@@ -34,6 +34,12 @@ build/
 .vite/
 
 # Data directories
+
+# Local databases
+backend/data/
+*.db
+
+# Data and model artifacts
 data/raw/*
 !data/raw/.gitkeep
 data/processed/*

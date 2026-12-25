@@ -10,16 +10,56 @@
  * }} ChartConfig
  */
 
+import { TEMP_VALIDITY_LIMITS_K } from '../viewer/temperatureMapping.js'
+
+export const SIMULATION_TIME_MIN_S = 0
+export const SIMULATION_TIME_MAX_S = 10
+
 export const DEFAULT_CHART_CONFIG = Object.freeze({
-  xLabel: 'X',
+  xField: 't',
+  xLabel: 'Time',
+  xUnit: 's',
   yLabel: 'Temperature',
-  xUnit: '',
-  yUnit: '',
-  confirmed: false,
+  yUnit: 'K',
+  confirmed: true,
 })
 
 function isFiniteNumber(value) {
   return typeof value === 'number' && Number.isFinite(value)
+}
+
+function isWithinValidityLimits(value) {
+  return (
+    isFiniteNumber(value) &&
+    value >= TEMP_VALIDITY_LIMITS_K.min &&
+    value <= TEMP_VALIDITY_LIMITS_K.max
+  )
+}
+
+export function validateSimulationTime(value) {
+  if (typeof value === 'boolean' || value === null || value === undefined || value === '') {
+    return {
+      valid: false,
+      value: null,
+      error: `Time must be between ${SIMULATION_TIME_MIN_S} and ${SIMULATION_TIME_MAX_S} s.`,
+    }
+  }
+  const num = Number(value)
+  if (!Number.isFinite(num)) {
+    return {
+      valid: false,
+      value: null,
+      error: `Time must be between ${SIMULATION_TIME_MIN_S} and ${SIMULATION_TIME_MAX_S} s.`,
+    }
+  }
+  if (num < SIMULATION_TIME_MIN_S || num > SIMULATION_TIME_MAX_S) {
+    return {
+      valid: false,
+      value: num,
+      error: `Time must be between ${SIMULATION_TIME_MIN_S} and ${SIMULATION_TIME_MAX_S} s (received ${num} s).`,
+    }
+  }
+  return { valid: true, value: num, error: null }
 }
 
 /**
@@ -69,7 +109,7 @@ export function prepareChartData(rawData) {
         item != null &&
         typeof item === 'object' &&
         isFiniteNumber(item.x) &&
-        isFiniteNumber(item.y)
+        isWithinValidityLimits(item.y)
       ) {
         points.push({ x: item.x, y: item.y })
       } else {
@@ -105,7 +145,7 @@ export function prepareChartData(rawData) {
     for (let i = 0; i < rawData.x.length; i++) {
       const x = rawData.x[i]
       const y = rawData.y[i]
-      if (isFiniteNumber(x) && isFiniteNumber(y)) {
+      if (isFiniteNumber(x) && isWithinValidityLimits(y)) {
         points.push({ x, y })
       } else {
         invalidCount += 1
@@ -143,4 +183,78 @@ export function getChartViewState(status, prepared) {
   if (status !== 'available') return 'empty'
   if (!prepared || prepared.isEmpty) return 'empty'
   return 'plot'
+}
+
+/**
+ * Convert a normalized prediction response into { x, y } chart points
+ * using the configured xField (default: DEFAULT_CHART_CONFIG.xField).
+ */
+export function mapPredictionToChartPoints(
+  normalizedPrediction,
+  xField = DEFAULT_CHART_CONFIG.xField,
+) {
+  if (
+    !normalizedPrediction ||
+    !Array.isArray(normalizedPrediction.predictions) ||
+    typeof xField !== 'string' ||
+    !xField
+  ) {
+    return []
+  }
+
+  const points = []
+  for (let i = 0; i < normalizedPrediction.predictions.length; i++) {
+    const item = normalizedPrediction.predictions[i]
+    if (
+      item != null &&
+      typeof item === 'object' &&
+      isFiniteNumber(item[xField]) &&
+      isFiniteNumber(item.temperature_k)
+    ) {
+      points.push({ x: item[xField], y: item.temperature_k })
+    }
+  }
+  return points
+}
+
+/**
+ * Map request lifecycle state to ModelStatusPanel / TemperatureChart props.
+ */
+export function getLiveAnalyticsState({ loading, error, prediction }) {
+  if (loading) {
+    return { status: 'loading', dataSource: undefined, errorMessage: undefined }
+  }
+  if (error) {
+    return { status: 'error', dataSource: undefined, errorMessage: error }
+  }
+  if (
+    prediction &&
+    Array.isArray(prediction.predictions) &&
+    prediction.predictions.length > 0
+  ) {
+    return {
+      status: 'available',
+      dataSource: prediction.isMock ? 'mock' : 'live',
+      errorMessage: undefined,
+    }
+  }
+  return { status: 'waiting', dataSource: undefined, errorMessage: undefined }
+}
+
+/**
+ * Build a fixed-point time-sweep coordinate array for t = 0..10 s (11 points).
+ */
+export function buildTimeSweepCoordinates({
+  x,
+  y,
+  z,
+  tStart = 0,
+  tEnd = 10,
+  step = 1,
+}) {
+  const coords = []
+  for (let t = tStart; t <= tEnd; t += step) {
+    coords.push({ x, y, z, t })
+  }
+  return coords
 }

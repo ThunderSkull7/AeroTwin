@@ -449,6 +449,17 @@
   border: 1px solid var(--success-border);
 }
 
+.feedback-warning {
+  margin: 16px 0 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  font-weight: 500;
+  background: rgba(180, 83, 9, 0.1);
+  color: var(--color-warning);
+  border: 1px solid var(--color-warning);
+}
+
 footer {
   padding: 24px 0 8px;
   color: var(--muted);
@@ -480,4 +491,26 @@ footer {
   .input-grid {
     grid-template-columns: 1fr;
   }
+}
+
+.field-hint {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted);
+  font-family: var(--font-sans, sans-serif);
+}
+
+.field input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-color: var(--accent);
+}
+
+.history-list {
+  max-height: 280px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-right: 4px;
 }

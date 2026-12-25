@@ -144,3 +144,48 @@ export async function predictMeshTemperaturesInBatches({
 
   return { temperatures, model: lastModel, isMock }
 }
+
+
+export function buildRunSavePayload({ label, coordinates, prediction, health, durationMs }) {
+  const firstPrediction = prediction?.predictions?.[0]
+  if (!firstPrediction) {
+    throw new Error('Cannot build save payload without a single-point prediction.')
+  }
+
+  return {
+    label: (label || '').trim() || 'AeroTwin Simulation',
+    status: 'completed',
+    coordinates: [coordinates],
+    predictions: [firstPrediction],
+    model: prediction?.model || health?.model || {
+      name: 'AeroTwinModel',
+      inference_mode: 'real',
+    },
+    duration_ms: durationMs,
+  }
+}
+
+export function getModelInfoVersions(health, prediction = null) {
+  if (!health) {
+    return {
+      backendVersion: 'Unknown',
+      modelVersion: 'Not available',
+    }
+  }
+
+  const backendVersion =
+    typeof health.version === 'string' && health.version.trim()
+      ? health.version.trim()
+      : 'Not reported by backend'
+
+  const rawModelVersion = health.model?.version ?? prediction?.model?.version
+  const modelVersion =
+    typeof rawModelVersion === 'string' && rawModelVersion.trim()
+      ? rawModelVersion.trim()
+      : 'Not reported by backend'
+
+  return {
+    backendVersion,
+    modelVersion,
+  }
+}

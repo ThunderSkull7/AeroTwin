@@ -1,19 +1,46 @@
 
-import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import ModelStatusPanel from '../features/analytics/ModelStatusPanel'
 import TemperatureChart from '../features/analytics/TemperatureChart'
-import { DEFAULT_CHART_CONFIG } from '../features/analytics/chartData.js'
+import {
+  DEFAULT_CHART_CONFIG,
+  SIMULATION_TIME_MAX_S,
+  SIMULATION_TIME_MIN_S,
+  buildTimeSweepCoordinates,
+  getLiveAnalyticsState,
+  mapPredictionToChartPoints,
+  validateSimulationTime,
+} from '../features/analytics/chartData.js'
 import {
   MOCK_TEMPERATURE_EMPTY,
   MOCK_TEMPERATURE_NORMAL,
   MOCK_TEMPERATURE_PARTIAL_INVALID,
 } from '../features/analytics/mockTemperatureChartData.js'
 import ThreeViewport from '../features/viewer/ThreeViewport'
-import { TURBO_GRADIENT } from '../features/viewer/colormap'
-import { getLegendDisplayState } from '../features/viewer/temperatureMapping.js'
+import TimePlaybackBar from '../features/playback/TimePlaybackBar'
 import {
+  MOCK_PLAYBACK_SAMPLES,
+  buildMockPlaybackChartPoints,
+  getExactMockSample,
+  getMockHeatmapAvailability,
+} from '../features/playback/mockPlaybackData.js'
+import {
+  buildLivePlaybackRequest,
+  classifyPlaybackError,
+  createRequestSequencer,
+  extractLivePlaybackPoint,
+} from '../features/playback/livePlaybackController.js'
+import { getSensorMarkersState } from '../features/playback/predictionSummary.js'
+import { TURBO_GRADIENT } from '../features/viewer/colormap'
+import {
+  TEMP_COLOR_SCALE_K,
+  getLegendDisplayState,
+} from '../features/viewer/temperatureMapping.js'
+import {
+  buildRunSavePayload,
   fetchHealth,
   getApiBaseUrl,
+  getModelInfoVersions,
   requestPrediction,
 } from '../services/predictionApi.js'
 import './App.css'
@@ -48,18 +75,144 @@ export default function App() {
   const [input, setInput] = useState(INITIAL_INPUT)
   const [health, setHealth] = useState(null)
   const [prediction, setPrediction] = useState(null)
+  const [sweepPrediction, setSweepPrediction] = useState(null)
   const [history, setHistory] = useState([])
   const [selectedRun, setSelectedRun] = useState(null)
   const [devStatus, setDevStatus] = useState('waiting')
   const [devDatasetKey, setDevDatasetKey] = useState('empty')
   const [viewerTemperatureRange, setViewerTemperatureRange] = useState(null)
-  const legendState = getLegendDisplayState(viewerTemperatureRange)
+  const [playbackTime, setPlaybackTime] = useState(Number(INITIAL_INPUT.t))
+  const [playbackSource, setPlaybackSource] = useState('live')
+  const [playbackViewer, setPlaybackViewer] = useState({
+    status: 'loading',
+    loadedTimeS: null,
+    errorMessage: '',
+  })
+  const playbackSeqRef = useRef(createRequestSequencer())
+  const [livePlaybackProbe, setLivePlaybackProbe] = useState({
+    status: 'waiting',
+    displayedTimeS: null,
+    point: null,
+    errorMessage: '',
+  })
+  const mockPlaybackLookup =
+    playbackSource === 'mock'
+      ? getExactMockSample(MOCK_PLAYBACK_SAMPLES, playbackTime)
+      : null
+  const mockChartSync =
+    playbackSource === 'mock'
+      ? buildMockPlaybackChartPoints(MOCK_PLAYBACK_SAMPLES, playbackTime)
+      : null
+  const mockHeatmapState =
+    playbackSource === 'mock'
+      ? getMockHeatmapAvailability(mockPlaybackLookup)
+      : null
   const [loading, setLoading] = useState(false)
+  const [sweepLoading, setSweepLoading] = useState(false)
   const [historyLoading, setHistoryLoading] = useState(false)
   const [error, setError] = useState('')
+  const [sweepError, setSweepError] = useState('')
   const [saveMessage, setSaveMessage] = useState('')
   const [mappingKey, setMappingKey] = useState(0)
   const [label, setLabel] = useState('AeroTwin Simulation')
+  const legendState = getLegendDisplayState(viewerTemperatureRange)
+  const liveAnalytics = getLiveAnalyticsState({ loading, error, prediction })
+  const useDevMock = import.meta.env.DEV && devDatasetKey !== 'empty'
+  const useMockPlayback = playbackSource === 'mock'
+  const analyticsStatus = useMockPlayback
+    ? mockChartSync.status === 'ok'
+      ? 'available'
+      : 'error'
+    : useDevMock
+      ? devStatus
+      : liveAnalytics.status
+  const analyticsDataSource = useMockPlayback
+    ? 'mock'
+    : useDevMock
+      ? 'mock'
+      : liveAnalytics.dataSource
+  const analyticsError = useMockPlayback
+    ? mockChartSync.reason || undefined
+    : useDevMock
+      ? undefined
+      : liveAnalytics.errorMessage
+  const analyticsChartData = useMockPlayback
+    ? mockChartSync.points
+    : useDevMock
+      ? MOCK_DATASETS[devDatasetKey]
+      : mapPredictionToChartPoints(sweepPrediction, DEFAULT_CHART_CONFIG.xField)
+
+  useEffect(() => {
+    if (playbackSource !== 'live' || !health) return undefined
+
+    const controller = new AbortController()
+    const requestId = playbackSeqRef.current.next()
+    const x = Number(INITIAL_INPUT.x)
+    const y = Number(INITIAL_INPUT.y)
+    const z = Number(INITIAL_INPUT.z)
+
+    let requestBody
+    try {
+      requestBody = buildLivePlaybackRequest({ x, y, z, t: playbackTime })
+    } catch (err) {
+      const classified = classifyPlaybackError(err)
+      setLivePlaybackProbe((prev) => ({
+        ...prev,
+        status: 'error',
+        errorMessage: classified.message,
+      }))
+      return undefined
+    }
+
+    setLivePlaybackProbe((prev) => ({
+      ...prev,
+      status: 'loading',
+      errorMessage: '',
+    }))
+
+    requestPrediction({
+      ...requestBody,
+      signal: controller.signal,
+    })
+      .then((response) => {
+        if (!playbackSeqRef.current.isCurrent(requestId)) return
+        const extracted = extractLivePlaybackPoint(response, playbackTime)
+        if (!extracted.ok) {
+          setLivePlaybackProbe((prev) => ({
+            ...prev,
+            status: 'error',
+            errorMessage: extracted.reason,
+          }))
+          return
+        }
+        setLivePlaybackProbe({
+          status: 'ready',
+          displayedTimeS: extracted.displayedTimeS,
+          point: extracted.point,
+          errorMessage: '',
+        })
+      })
+      .catch((err) => {
+        if (!playbackSeqRef.current.isCurrent(requestId)) return
+        const classified = classifyPlaybackError(err)
+        if (classified.kind === 'aborted') return
+        setLivePlaybackProbe((prev) => ({
+          ...prev,
+          status: 'error',
+          errorMessage: classified.message,
+        }))
+      })
+
+    return () => {
+      controller.abort()
+    }
+  }, [playbackSource, playbackTime, health])
+
+  useEffect(() => {
+    if (!saveMessage || !saveMessage.startsWith('Simulation saved')) return undefined
+    const timer = setTimeout(() => setSaveMessage(''), 5000)
+    return () => clearTimeout(timer)
+  }, [saveMessage])
 
   const checkBackend = useCallback(async () => {
     try {
@@ -124,34 +277,58 @@ export default function App() {
       return
     }
 
+    const timeCheck = validateSimulationTime(coordinates.t)
+    if (!timeCheck.valid) {
+      setError(timeCheck.error)
+      setLoading(false)
+      return
+    }
+
     const startedAt = performance.now()
 
     try {
-      const data = await requestPrediction({
+      const singleData = await requestPrediction({
         coordinates: [coordinates],
         allowMock: false,
       })
 
-      if (!data.predictions.length) {
+      if (!singleData.predictions.length) {
         throw new Error('The backend returned no predictions.')
       }
 
-      setPrediction(data)
+      setPrediction(singleData)
       setMappingKey((previous) => previous + 1)
 
       const duration = performance.now() - startedAt
 
-      const runPayload = {
-        label: label.trim() || 'AeroTwin Simulation',
-        status: 'completed',
-        coordinates: [coordinates],
-        predictions: data.predictions,
-        model: data.model || health?.model || {
-          name: 'AeroTwinModel',
-          inference_mode: 'real',
-        },
-        duration_ms: duration,
-      }
+      setSweepLoading(true)
+      setSweepError('')
+      const sweepCoordinates = buildTimeSweepCoordinates({
+        x: coordinates.x,
+        y: coordinates.y,
+        z: coordinates.z,
+      })
+      requestPrediction({
+        coordinates: sweepCoordinates,
+        allowMock: false,
+      })
+        .then((sweepData) => {
+          setSweepPrediction(sweepData)
+        })
+        .catch((sweepErr) => {
+          setSweepError(sweepErr.message || 'Could not load time sweep.')
+        })
+        .finally(() => {
+          setSweepLoading(false)
+        })
+
+      const runPayload = buildRunSavePayload({
+        label,
+        coordinates,
+        prediction: singleData,
+        health,
+        durationMs: duration,
+      })
 
       try {
         const saveResponse = await fetch(`${API_URL}/api/v1/runs`, {
@@ -251,15 +428,35 @@ export default function App() {
             <div>
               <span className="eyebrow">3D VISUALIZATION</span>
               <h2>Turbine Blade Temperature Map</h2>
-              <p>Real PINN temperature predictions across mesh vertices</p>
+              <p>
+                {useMockPlayback
+                  ? 'Neutral turbine blade mesh — mock per-vertex heatmap unavailable'
+                  : viewerTemperatureRange
+                    ? 'Real PINN temperature predictions across mesh vertices'
+                    : 'Turbine blade 3D viewer — no prediction displayed'}
+              </p>
             </div>
             <span className="tag">3D Viewer</span>
           </div>
 
           <ThreeViewport
-            timeSeconds={Number(input.t)}
+            timeSeconds={useMockPlayback ? Number(INITIAL_INPUT.t) : playbackTime}
             refreshKey={mappingKey}
+            dataSource={playbackSource}
+            mockHeatmapMessage={mockHeatmapState?.reason || ''}
             onTemperatureRangeChange={setViewerTemperatureRange}
+            onPlaybackStateChange={setPlaybackViewer}
+          />
+
+          <TimePlaybackBar
+            selectedTimeS={playbackTime}
+            displayedTimeS={playbackViewer.loadedTimeS}
+            viewerStatus={playbackViewer.status}
+            viewerError={playbackViewer.errorMessage}
+            dataSource={playbackSource}
+            mockLookup={mockPlaybackLookup}
+            onDataSourceChange={setPlaybackSource}
+            onChangeTime={setPlaybackTime}
           />
         </section>
 
@@ -278,8 +475,13 @@ export default function App() {
             </div>
 
             <div className="model-row">
-              <span>Version</span>
-              <strong>{model?.version || 'Unknown'}</strong>
+              <span>Backend version</span>
+              <strong>{getModelInfoVersions(health, prediction).backendVersion}</strong>
+            </div>
+
+            <div className="model-row">
+              <span>Model version</span>
+              <strong>{getModelInfoVersions(health, prediction).modelVersion}</strong>
             </div>
 
             <div className="model-row">
@@ -308,15 +510,24 @@ export default function App() {
               style={{ background: TURBO_GRADIENT }}
             />
             {legendState.available ? (
-              <div className="legend-ticks">
-                <span>{legendState.minText}</span>
-                <span>{legendState.maxText}</span>
-              </div>
+              <>
+                <div className="legend-ticks">
+                  <span>{legendState.minText}</span>
+                  <span>{legendState.maxText}</span>
+                </div>
+                <p className="legend-note">
+                  Colour scale: standard operation range ({TEMP_COLOR_SCALE_K.min}–{TEMP_COLOR_SCALE_K.max} K)
+                </p>
+              </>
             ) : (
               <div className="legend-ticks">
                 <span>{legendState.label}</span>
               </div>
             )}
+            <div className="model-row">
+              <span>Sensor markers</span>
+              <strong>{getSensorMarkersState(null).label}</strong>
+            </div>
           </section>
         </aside>
 
@@ -333,23 +544,21 @@ export default function App() {
           )}
           <div className="analytics-row">
             <ModelStatusPanel
-              status={import.meta.env.DEV ? devStatus : 'waiting'}
-              dataSource={
-                import.meta.env.DEV && devDatasetKey !== 'empty'
-                  ? 'mock'
-                  : undefined
-              }
+              status={analyticsStatus}
+              errorMessage={analyticsError}
+              modelName={prediction?.model?.checkpoint || model?.checkpoint}
+              dataSource={analyticsDataSource}
             />
             <TemperatureChart
-              data={
-                import.meta.env.DEV ? MOCK_DATASETS[devDatasetKey] : null
-              }
+              data={analyticsChartData}
               config={DEFAULT_CHART_CONFIG}
-              status={import.meta.env.DEV ? devStatus : 'waiting'}
+              status={analyticsStatus}
+              subtitle={`Temperature vs time at fixed point (${input.x}, ${input.y}, ${input.z})`}
+              errorMessage={analyticsError}
               dataSourceLabel={
-                import.meta.env.DEV && devDatasetKey !== 'empty'
+                analyticsDataSource === 'mock'
                   ? 'Mock data — not a PINN prediction'
-                  : undefined
+                  : null
               }
             />
           </div>
@@ -358,16 +567,14 @@ export default function App() {
         <section className="panel">
           <div className="panel-heading">
             <div>
-              <span className="eyebrow">REAL MODEL INFERENCE</span>
-              <h2>Run Simulation</h2>
-              <p>Enter physical coordinates and time.</p>
+              <span className="eyebrow">POINT INFERENCE</span>
+              <h2>Run Prediction</h2>
             </div>
-            <span className="tag">PINN Prediction</span>
           </div>
 
           <form onSubmit={runPrediction}>
             <label className="field field--label">
-              Simulation label
+              Label
               <input
                 value={label}
                 onChange={(event) => setLabel(event.target.value)}
@@ -378,15 +585,28 @@ export default function App() {
             <div className="input-grid">
               {Object.entries(input).map(([key, value]) => (
                 <label className="field field--mono" key={key}>
-                  {key.toUpperCase()} {key === 't' ? '(seconds)' : '(metres)'}
+                  <span>
+                    {key.toUpperCase()} {key === 't' ? '(s)' : '(m)'}
+                  </span>
                   <input
                     type="number"
                     step="any"
+                    min={key === 't' ? SIMULATION_TIME_MIN_S : undefined}
+                    max={key === 't' ? SIMULATION_TIME_MAX_S : undefined}
                     name={key}
                     value={value}
                     onChange={updateInput}
                     required
                   />
+                  <span className="field-hint">
+                    {key === 'x'
+                      ? '−0.067 to 0.001 m'
+                      : key === 'y'
+                        ? '−0.001 to 0.038 m'
+                        : key === 'z'
+                          ? '0 to 0.020 m'
+                          : '0 to 10 s'}
+                  </span>
                 </label>
               ))}
             </div>
@@ -396,18 +616,35 @@ export default function App() {
               className="btn-primary"
               disabled={loading || !health}
             >
-              {loading ? 'Running simulation...' : 'Run Real PINN Prediction'}
+              {loading ? 'Running...' : 'Run Prediction'}
             </button>
           </form>
 
           {error && (
             <p role="alert" className="feedback-error">
+              <span aria-hidden="true">✕ </span>
               {error}
             </p>
           )}
 
           {saveMessage && (
-            <p role="status" className="feedback-success">
+            <p
+              role={saveMessage.startsWith('Could not') ? 'alert' : 'status'}
+              className={
+                saveMessage.startsWith('Prediction succeeded, but saving failed')
+                  ? 'feedback-warning'
+                  : saveMessage.startsWith('Could not')
+                    ? 'feedback-error'
+                    : 'feedback-success'
+              }
+            >
+              <span aria-hidden="true">
+                {saveMessage.startsWith('Prediction succeeded, but saving failed')
+                  ? '⚠ '
+                  : saveMessage.startsWith('Could not')
+                    ? '✕ '
+                    : '✓ '}
+              </span>
               {saveMessage}
             </p>
           )}
@@ -416,10 +653,10 @@ export default function App() {
             <div className="result">
               <div className="result-top">
                 <div>
-                  <span className="eyebrow">PREDICTION RESULT</span>
+                  <span className="eyebrow">RESULT</span>
                   <h3>Temperature Prediction</h3>
                 </div>
-                <span className="tag success">Real Model</span>
+                <span className="tag success">Prediction</span>
               </div>
 
               <div className="temperature">
@@ -440,9 +677,8 @@ export default function App() {
         <section className="panel">
           <div className="panel-heading">
             <div>
-              <span className="eyebrow">SQLITE DATABASE</span>
-              <h2>Simulation History</h2>
-              <p>Previously saved simulation runs.</p>
+              <span className="eyebrow">SAVED RUNS</span>
+              <h2>Run History</h2>
             </div>
 
             <button
@@ -457,44 +693,51 @@ export default function App() {
 
           {history.length === 0 ? (
             <div className="history-empty">
-              No saved simulations yet. Run a prediction to create your first record.
+              No saved runs yet. Run a prediction to create your first record.
             </div>
           ) : (
-            <div>
-              {history.map((run) => (
-                <div
-                  key={run.id}
-                  className="model-row"
-                  style={{ alignItems: 'center', flexWrap: 'wrap' }}
-                >
-                  <div>
-                    <strong>{run.label || `Simulation ${run.id}`}</strong>
-                    <div className="card-detail">
-                      Run #{run.id} · {run.status}
-                      {run.duration_ms != null
-                        ? ` · ${Number(run.duration_ms).toFixed(1)} ms`
-                        : ''}
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    onClick={() => openRun(run.id)}
+            <div className="history-list">
+              {history.map((run) => {
+                const firstPred = run.predictions?.[0]
+                const firstCoord = run.coordinates?.[0]
+                return (
+                  <div
+                    key={run.id}
+                    className="model-row"
+                    style={{ alignItems: 'center', flexWrap: 'wrap' }}
                   >
-                    View
-                  </button>
-                </div>
-              ))}
+                    <div>
+                      <strong>{run.label || `Run ${run.id}`}</strong>
+                      <div className="card-detail">
+                        #{run.id}
+                        {firstPred?.temperature_k != null
+                          ? ` · ${Number(firstPred.temperature_k).toFixed(1)} K`
+                          : ''}
+                        {firstCoord?.t != null ? ` · t=${firstCoord.t} s` : ''}
+                        {run.duration_ms != null
+                          ? ` · ${Number(run.duration_ms).toFixed(1)} ms`
+                          : ''}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => openRun(run.id)}
+                    >
+                      View
+                    </button>
+                  </div>
+                )
+              })}
             </div>
           )}
 
           {selectedRun && (
             <div className="result">
-              <span className="eyebrow">SELECTED SAVED RUN</span>
+              <span className="eyebrow">SELECTED RUN</span>
               <h3>{selectedRun.label || `Run ${selectedRun.id}`}</h3>
-              <p>Run ID: {selectedRun.id}</p>
-              <p>Status: {selectedRun.status}</p>
+              <p>Run #{selectedRun.id} · {selectedRun.status}</p>
 
               {Number.isFinite(Number(selectedTemperature)) && (
                 <div className="temperature">
@@ -502,17 +745,13 @@ export default function App() {
                   <span>K</span>
                 </div>
               )}
-
-              <p className="card-detail">
-                Saved coordinates and predictions are retrieved from SQLite.
-              </p>
             </div>
           )}
         </section>
       </main>
 
       <footer>
-        AeroTwin · Simulation history · Real PINN inference · 0–10 seconds
+        AeroTwin · 3D Thermal Digital Twin · 0–10 s
       </footer>
     </div>
   )
