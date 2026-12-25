@@ -42,7 +42,7 @@ The benchmark harness is the prerequisite. Select an optimisation only after ide
 
 Added `.github/workflows/backend-tests.yml` to run the backend unittest suite on pushes to `sairam` and pull requests targeting `main`. Real-checkpoint integration tests skip only when the checkpoint artifact is absent; they execute when it is available.
 
-The first observed run for this update is **pending**. No passing or failing test result is claimed until GitHub reports a terminal conclusion.
+The first observed GitHub Actions run (run #3) was **cancelled during checkout** after subsequent rapid branch updates; Python setup, dependency installation and the test command were skipped. No tests ran in that workflow attempt, so it is neither a pass nor a test failure. The workflow concurrency setting was changed to avoid cancelling an in-progress run on later pushes. A fresh terminal run result is still outstanding.
 
 ## Safety and ownership
 
