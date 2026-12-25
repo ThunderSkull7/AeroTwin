@@ -13,14 +13,16 @@ From the repository root, with the backend dependencies and checkpoint
 installed:
 
 ```powershell
-.\\aerotwin_env\\Scripts\\Activate.ps1
-python scripts/perf/profile_prediction_api.py --device cpu --warmup 2 --repeats 10
+python -m scripts.perf.profile_prediction_api --device cpu --warmup 2 --repeats 10
 ```
+
+Use module mode (`python -m`) from the repository root so imports such as
+`backend.app` resolve correctly.
 
 For a CUDA run on a machine where CUDA is configured:
 
 ```powershell
-python scripts/perf/profile_prediction_api.py --device cuda --warmup 2 --repeats 10 --output outputs/perf/prediction-cuda.json
+python -m scripts.perf.profile_prediction_api --device cuda --warmup 2 --repeats 10 --output outputs/perf/prediction-cuda.json
 ```
 
 Default batch sizes are 1, 32, 256, 1,000, 5,000 and 20,000. Override with
@@ -43,25 +45,49 @@ max for each measured case.
 - Keep raw JSON output with the environment details. Do not compare runs
   from different hardware as if they were controlled before/after results.
 
+## Measured CPU baseline — 2026-12-25
+
+User-run benchmark on the Windows development laptop, using the real
+`aerotwin_physical_benchmark.pth` checkpoint, CPU device, 2 warmup requests
+and 10 measured requests per batch size. Python executable path indicated
+Python 3.12; PyTorch version and hardware model were not recorded.
+
+One-time model load: **1.5502 ms**.
+
+| Batch size | Adapter median (ms) | Adapter p95 (ms) | ASGI median (ms) | ASGI p95 (ms) |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 0.0329 | 0.0410 | 0.8427 | 0.9520 |
+| 32 | 0.2138 | 0.2755 | 1.3897 | 1.5371 |
+| 256 | 0.7579 | 0.8627 | 4.4655 | 4.8491 |
+| 1,000 | 3.5401 | 3.6729 | 18.8614 | 20.0922 |
+| 5,000 | 18.5656 | 18.9173 | 99.7208 | 104.7710 |
+| 20,000 | 81.6367 | 128.7745 | 329.8316 | 353.6732 |
+
+These values are an initial local baseline, not a cross-machine performance
+claim. The 20,000-row adapter timing has visibly greater spread than smaller
+batches; repeat the run and capture machine/PyTorch details before drawing
+optimization conclusions. The 20,000-row ASGI median is approximately
+329.8 ms in this in-process harness.
+
 ## Optimisation decision
 
 The model manager currently serializes prediction calls under its lifecycle
 lock. This protects adapter lifecycle and model access. Do not remove or
 weaken that synchronization without concurrency tests and measurements on
-the actual device. No serving optimization is claimed until a baseline and
-comparable post-change measurements exist.
+the actual device. No serving optimization is claimed until a comparable
+post-change measurement exists.
 
 ## Current evidence status
 
-The benchmark harness is committed as reproducible tooling. No numeric
-latency or memory result is claimed by the repository change itself: run it
-on the machine that has the trained checkpoint and record the generated
-report. The GitHub source-inspection environment used for this change does
-not execute the repository or expose the local checkpoint.
+The benchmark harness is committed as reproducible tooling. The numeric
+baseline above was supplied from a successful user-run command on the local
+development machine. The raw JSON report was printed to the terminal but was
+not saved as a file. Network/browser latency and memory usage have not been
+measured.
 
 ## CI
 
-The repository now defines `.github/workflows/backend-tests.yml` to run
+The repository defines `.github/workflows/backend-tests.yml` to run
 `python -m unittest discover -s backend/tests -v` on pushes to `sairam`
 and pull requests targeting `main`. Real-checkpoint integration tests are
 skipped only when the checkpoint file is absent from the checkout; they run
