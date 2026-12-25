@@ -206,6 +206,13 @@ class PredictValidationRouteTests(unittest.TestCase):
             self.assertGreaterEqual(prediction["temperature_k"], 200.0)
             self.assertLessEqual(prediction["temperature_k"], 2000.0)
 
+    def test_post_predict_rejects_invalid_utf8_with_400(self) -> None:
+        response = request_asgi(
+            self.app, "POST", "/api/v1/predict", raw_body=b"\xff\xfe"
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["error"]["code"], "BAD_REQUEST")
+
     def test_post_predict_rejects_deeply_nested_json_with_400(self) -> None:
         nested_json = b"[" * 1100 + b"]" * 1100
         response = request_asgi(
