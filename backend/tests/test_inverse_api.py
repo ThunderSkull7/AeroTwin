@@ -54,6 +54,22 @@ class InverseApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 422)
         self.assertEqual(response.json()["error"]["code"], "VALIDATION_ERROR")
 
+    def test_oversized_numeric_value_returns_validation_error(self):
+        payload = {
+            **self.payload,
+            "observations": [
+                {
+                    **self.payload["observations"][0],
+                    "sensor_temperature": 10**10000,
+                }
+            ],
+        }
+        response = request_asgi(
+            self.app, "POST", "/api/v1/inverse", json_body=payload
+        )
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.json()["error"]["code"], "VALIDATION_ERROR")
+
     def test_list_inverse_jobs(self):
         created = self.repository.create_job(self.payload)
         response = request_asgi(self.app, "GET", "/api/v1/inverse/jobs")
