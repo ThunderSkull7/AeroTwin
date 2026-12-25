@@ -51,7 +51,13 @@ def _number(value: Any, field: str) -> float:
             f"Field '{field}' must be a finite number.",
             details=[{"field": field, "reason": "must_be_finite_number"}],
         )
-    result = float(value)
+    try:
+        result = float(value)
+    except (OverflowError, ValueError):
+        raise InversePayloadValidationError(
+            f"Field '{field}' must be a finite number.",
+            details=[{"field": field, "reason": "must_be_finite"}],
+        ) from None
     if not math.isfinite(result):
         raise InversePayloadValidationError(
             f"Field '{field}' must be finite (NaN/Infinity are not allowed).",
