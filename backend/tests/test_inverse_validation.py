@@ -35,11 +35,13 @@ class InverseValidationTests(unittest.TestCase):
         self.assertEqual(result.observations[0]["sensor_id"], "sensor_001")
         self.assertEqual(result.observations[0]["sensor_temperature"], 850.0)
 
-    def test_accepts_inclusive_conductivity_and_measurement_boundaries(self):
+    def test_rejects_conductivity_endpoints_required_by_sigmoid_parameterization(self):
         for conductivity in (5.0, 40.0):
             payload = valid_payload()
             payload["config"]["initial_k"] = conductivity
-            self.assertEqual(validate_inverse_payload(payload).initial_k, conductivity)
+            with self.subTest(conductivity=conductivity):
+                with self.assertRaises(InversePayloadValidationError):
+                    validate_inverse_payload(payload)
 
         payload = valid_payload()
         observation = payload["observations"][0]
@@ -105,7 +107,7 @@ class InverseValidationTests(unittest.TestCase):
             validate_inverse_payload(payload)
 
     def test_rejects_invalid_initial_conductivity_and_epochs(self):
-        for initial_k in (True, 4.99, 40.01, math.nan, 10**10000):
+        for initial_k in (True, 5.0, 4.99, 40.0, 40.01, math.nan, 10**10000):
             payload = valid_payload()
             payload["config"]["initial_k"] = initial_k
             with self.subTest(initial_k="oversized" if isinstance(initial_k, int) and initial_k > 10**100 else initial_k):
