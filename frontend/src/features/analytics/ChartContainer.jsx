@@ -7,9 +7,6 @@ export default function ChartContainer({
   id = 'analytics-chart',
   title,
   subtitle,
-  xLabel,
-  yLabel,
-  unitText,
   isEmpty = false,
   waiting = false,
   loading = false,
@@ -17,40 +14,43 @@ export default function ChartContainer({
   dataSourceLabel = null,
   pendingNote = null,
   omittedCount = 0,
+  waitingTitle = 'No point query selected',
+  waitingDescription = 'Run a point prediction or select a saved run below to plot its 0–10 s temperature curve.',
+  headerReadout = null,
   children,
 }) {
   const statusBadge = error
     ? { label: 'Error', tone: 'error' }
     : loading
       ? { label: 'Loading', tone: 'neutral' }
-      : waiting
-        ? { label: 'Waiting', tone: 'muted' }
-        : isEmpty
-          ? { label: 'No data', tone: 'muted' }
-          : { label: 'Ready', tone: 'success' }
+      : null
+
+  const showMetaBar = Boolean(dataSourceLabel || pendingNote)
 
   return (
     <SectionPanel
       id={id}
       title={title}
       subtitle={subtitle}
-      status={statusBadge.label}
-      statusTone={statusBadge.tone}
+      status={statusBadge ? statusBadge.label : null}
+      statusTone={statusBadge ? statusBadge.tone : undefined}
+      headerRight={
+        !statusBadge && !waiting && !isEmpty && headerReadout ? (
+          <span className="chart-header-readout">{headerReadout}</span>
+        ) : null
+      }
       className="chart-container-panel"
     >
-      <div className="chart-meta-bar">
-        {dataSourceLabel && (
-          <StatusBadge label={dataSourceLabel} tone="muted" />
-        )}
-        {pendingNote && (
-          <span className="chart-pending-note">{pendingNote}</span>
-        )}
-        {!pendingNote && unitText && (
-          <span className="chart-unit-note">
-            Axes: {xLabel} / {yLabel}
-          </span>
-        )}
-      </div>
+      {showMetaBar && (
+        <div className="chart-meta-bar">
+          {dataSourceLabel && (
+            <StatusBadge label={dataSourceLabel} tone="muted" />
+          )}
+          {pendingNote && (
+            <span className="chart-pending-note">{pendingNote}</span>
+          )}
+        </div>
+      )}
 
       {omittedCount > 0 && (
         <p className="chart-omitted-note">
@@ -70,8 +70,8 @@ export default function ChartContainer({
         />
       ) : waiting ? (
         <EmptyState
-          title="Waiting for prediction"
-          description="Prediction data will appear once model output is available."
+          title={waitingTitle}
+          description={waitingDescription}
         />
       ) : isEmpty ? (
         <EmptyState
