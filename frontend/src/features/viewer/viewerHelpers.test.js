@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import {
   computeCameraFraming,
   computeColorScaleBounds,
+  deduplicateMeshVertices,
+  expandUniqueTemperatures,
   toSceneProbePosition,
 } from './viewerHelpers.js'
 
@@ -83,4 +85,48 @@ test('toSceneProbePosition applies exact mesh centering translation and guards i
   assert.equal(toSceneProbePosition(null, center), null)
   assert.equal(toSceneProbePosition(probe, null), null)
   assert.equal(toSceneProbePosition({ x: NaN, y: 0, z: 0 }, center), null)
+})
+
+test('deduplicateMeshVertices merges exact and within-precision duplicate STL vertices', () => {
+  const positions = new Float32Array([
+    0.0, 0.0, 0.0,
+    1.0, 0.0, 0.0,
+    0.0, 1.0, 0.0,
+    // Duplicate of vertex 0 (within 1e-6 precision) and exact duplicate of vertex 1
+    0.0000002, -0.0000001, 0.0,
+    1.0, 0.0, 0.0,
+    // New vertex
+    0.0, 0.0, 1.0,
+  ])
+
+  const result = deduplicateMeshVertices(positions, 1e-6)
+  assert.equal(result.originalCount, 6)
+  assert.equal(result.uniqueCount, 4)
+  assert.equal(result.uniquePositions.length, 12)
+  assert.deepEqual(Array.from(result.vertexToUniqueIndex), [0, 1, 2, 0, 1, 3])
+  // Preserves exact first-seen coordinates
+  assert.equal(result.uniquePositions[0], 0.0)
+  assert.equal(result.uniquePositions[1], 0.0)
+  assert.equal(result.uniquePositions[2], 0.0)
+
+  const empty = deduplicateMeshVertices(new Float32Array(0))
+  assert.equal(empty.originalCount, 0)
+  assert.equal(empty.uniqueCount, 0)
+  assert.equal(empty.uniquePositions.length, 0)
+  assert.equal(empty.vertexToUniqueIndex.length, 0)
+})
+
+test('expandUniqueTemperatures maps unique predictions back to full unindexed vertex order', () => {
+  const positions = new Float32Array([
+    0.1, 0.2, 0.3,
+    0.4, 0.5, 0.6,
+    0.1, 0.2, 0.3,
+    0.7, 0.8, 0.9,
+    0.4, 0.5, 0.6,
+  ])
+  const { vertexToUniqueIndex } = deduplicateMeshVertices(positions)
+  const uniqueTemps = [350.5, 720.25, 980.0]
+
+  const expanded = expandUniqueTemperatures(uniqueTemps, vertexToUniqueIndex)
+  assert.deepEqual(expanded, [350.5, 720.25, 350.5, 980.0, 720.25])
 })

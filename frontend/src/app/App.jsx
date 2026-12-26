@@ -573,6 +573,7 @@ export default function App() {
           <ThreeViewport
             timeSeconds={useMockPlayback ? Number(INITIAL_INPUT.t) : playbackTime}
             refreshKey={mappingKey}
+            modelKey={`${model?.checkpoint || ''}:${modelInfoVersions.modelVersion || ''}`}
             dataSource={playbackSource}
             mockHeatmapMessage={mockHeatmapState?.reason || ''}
             colorScaleMode={colorScaleMode}

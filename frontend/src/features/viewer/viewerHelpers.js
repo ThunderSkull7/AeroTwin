@@ -126,3 +126,70 @@ export function toSceneProbePosition(probeCoord, meshCenter) {
     probeCoord.z - meshCenter.z,
   ]
 }
+
+/**
+ * Deduplicate an unindexed STL Float32Array position buffer (3 floats per vertex).
+ * Keeps the first encountered exact coordinates for each rounded spatial bucket.
+ */
+export function deduplicateMeshVertices(positionArray, precision = 1e-6) {
+  const length = positionArray?.length ?? 0
+  const originalCount = Math.floor(length / 3)
+  if (originalCount === 0) {
+    return {
+      uniquePositions: new Float32Array(0),
+      vertexToUniqueIndex: new Uint32Array(0),
+      uniqueCount: 0,
+      originalCount: 0,
+    }
+  }
+
+  const safePrecision =
+    isFiniteNum(precision) && precision > 0 ? precision : 1e-6
+  const invPrecision = 1 / safePrecision
+
+  const keyToIndex = new Map()
+  const uniqueCoords = []
+  const vertexToUniqueIndex = new Uint32Array(originalCount)
+
+  for (let i = 0; i < originalCount; i++) {
+    const base = i * 3
+    const x = positionArray[base]
+    const y = positionArray[base + 1]
+    const z = positionArray[base + 2]
+
+    const qx = Math.round(x * invPrecision) || 0
+    const qy = Math.round(y * invPrecision) || 0
+    const qz = Math.round(z * invPrecision) || 0
+    const key = `${qx},${qy},${qz}`
+
+    let uniqueIdx = keyToIndex.get(key)
+    if (uniqueIdx === undefined) {
+      uniqueIdx = uniqueCoords.length / 3
+      keyToIndex.set(key, uniqueIdx)
+      uniqueCoords.push(x, y, z)
+    }
+    vertexToUniqueIndex[i] = uniqueIdx
+  }
+
+  return {
+    uniquePositions: new Float32Array(uniqueCoords),
+    vertexToUniqueIndex,
+    uniqueCount: uniqueCoords.length / 3,
+    originalCount,
+  }
+}
+
+/**
+ * Expand unique-vertex temperatures back to the full unindexed vertex order.
+ */
+export function expandUniqueTemperatures(
+  uniqueTemperatures,
+  vertexToUniqueIndex,
+) {
+  const originalCount = vertexToUniqueIndex?.length ?? 0
+  const expanded = new Array(originalCount)
+  for (let i = 0; i < originalCount; i++) {
+    expanded[i] = uniqueTemperatures[vertexToUniqueIndex[i]]
+  }
+  return expanded
+}

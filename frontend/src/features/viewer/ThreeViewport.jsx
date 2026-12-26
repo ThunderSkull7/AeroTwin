@@ -11,11 +11,13 @@ import {
 import {
   computeCameraFraming,
   computeColorScaleBounds,
+  deduplicateMeshVertices,
+  expandUniqueTemperatures,
   toSceneProbePosition,
 } from './viewerHelpers.js'
 import './ThreeViewport.css'
 
-const BATCH_SIZE = 1000
+const BATCH_SIZE = 2500
 
 const BOUNDS = {
   x: [-0.067045, 0.001],
@@ -60,6 +62,7 @@ export default function ThreeViewport({
   meshUrl = bladeMeshUrl,
   timeSeconds = 5,
   refreshKey = 0,
+  modelKey = '',
   dataSource = 'live',
   mockHeatmapMessage = '',
   colorScaleMode = 'auto',
@@ -75,6 +78,8 @@ export default function ThreeViewport({
   const geometryRef = useRef(null)
   const materialRef = useRef(null)
   const lastPredictionRef = useRef(null)
+  const timestepCacheRef = useRef(new Map())
+  const cacheContextRef = useRef('')
   const meshCenterRef = useRef(null)
   const bladeDiagonalRef = useRef(null)
   const probeGroupRef = useRef(null)
@@ -334,36 +339,85 @@ export default function ThreeViewport({
           return
         }
 
+        const cacheContext = `${meshUrl}|${refreshKey}|${modelKey}`
+        if (cacheContextRef.current !== cacheContext) {
+          timestepCacheRef.current.clear()
+          cacheContextRef.current = cacheContext
+        }
+
+        const cachedPrediction = timestepCacheRef.current.get(requestedTime)
+        if (cachedPrediction && cachedPrediction.count === count) {
+          lastPredictionRef.current = cachedPrediction
+          applyVertexColors(
+            geometry,
+            material,
+            cachedPrediction,
+            colorScaleModeRef.current,
+          )
+          onTemperatureRangeChange?.({
+            min: cachedPrediction.min,
+            max: cachedPrediction.max,
+          })
+          setProgress(100)
+          setStatus('ready')
+          onPlaybackStateChange?.({
+            status: 'ready',
+            loadedTimeS: requestedTime,
+            vertexCount: cachedPrediction.count,
+            errorMessage: '',
+          })
+          setMessage(
+            `PINN mesh loaded (cached) · ${cachedPrediction.uniqueCount.toLocaleString()} unique / ${cachedPrediction.count.toLocaleString()} vertices · ${requestedTime} s`,
+          )
+          return
+        }
+
         const originalPositions = new Float32Array(position.array)
-        setMessage(`Preparing ${count.toLocaleString()} mesh vertices...`)
+        const { uniquePositions, vertexToUniqueIndex, uniqueCount } =
+          deduplicateMeshVertices(originalPositions)
+        setMessage(
+          `Preparing ${uniqueCount.toLocaleString()} unique vertices (${count.toLocaleString()} total)...`,
+        )
 
         const coordinates = []
-        for (let i = 0; i < count; i++) {
+        for (let i = 0; i < uniqueCount; i++) {
           coordinates.push({
-            x: clamp(originalPositions[i * 3], ...BOUNDS.x),
-            y: clamp(originalPositions[i * 3 + 1], ...BOUNDS.y),
-            z: clamp(originalPositions[i * 3 + 2], ...BOUNDS.z),
+            x: clamp(uniquePositions[i * 3], ...BOUNDS.x),
+            y: clamp(uniquePositions[i * 3 + 1], ...BOUNDS.y),
+            z: clamp(uniquePositions[i * 3 + 2], ...BOUNDS.z),
             t: requestedTime,
           })
         }
 
-        const totalBatches = Math.ceil(count / BATCH_SIZE)
+        const totalBatches = Math.ceil(uniqueCount / BATCH_SIZE)
         setMessage(`Calculating temperatures (0/${totalBatches} batches)...`)
 
-        const { temperatures } = await predictMeshTemperaturesInBatches({
-          coordinates,
-          batchSize: BATCH_SIZE,
-          allowMock: false,
-          signal: abortController.signal,
-          onProgress: (pct) => {
-            if (!disposed) setProgress(pct)
-          },
-        })
+        const { temperatures: uniqueTemperatures } =
+          await predictMeshTemperaturesInBatches({
+            coordinates,
+            batchSize: BATCH_SIZE,
+            allowMock: false,
+            signal: abortController.signal,
+            onProgress: (pct) => {
+              if (!disposed) setProgress(pct)
+            },
+          })
 
         if (disposed) return
 
+        const temperatures = expandUniqueTemperatures(
+          uniqueTemperatures,
+          vertexToUniqueIndex,
+        )
         const { min, max } = buildVertexColorBuffer(temperatures, count)
-        const storedPrediction = { temperatures, count, min, max }
+        const storedPrediction = {
+          temperatures,
+          count,
+          uniqueCount,
+          min,
+          max,
+        }
+        timestepCacheRef.current.set(requestedTime, storedPrediction)
         lastPredictionRef.current = storedPrediction
 
         applyVertexColors(
@@ -383,7 +437,7 @@ export default function ThreeViewport({
           errorMessage: '',
         })
         setMessage(
-          `PINN mesh loaded · ${count.toLocaleString()} vertices · ${requestedTime} s`,
+          `PINN mesh loaded · ${uniqueCount.toLocaleString()} unique / ${count.toLocaleString()} vertices · ${requestedTime} s`,
         )
       } catch (error) {
         if (disposed || error.name === 'AbortError') return
@@ -441,7 +495,7 @@ export default function ThreeViewport({
         container.removeChild(renderer.domElement)
       }
     }
-  }, [meshUrl, timeSeconds, refreshKey, dataSource, mockHeatmapMessage])
+  }, [meshUrl, timeSeconds, refreshKey, modelKey, dataSource, mockHeatmapMessage])
 
   return (
     <div className="three-viewport-wrapper">
