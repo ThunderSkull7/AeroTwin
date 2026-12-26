@@ -169,9 +169,9 @@ def validate_inverse_payload(payload: Any) -> ValidatedInverseRequest:
         )
 
     initial_k = _number(config["initial_k"], "config.initial_k")
-    if not CONDUCTIVITY_BOUNDS[0] <= initial_k <= CONDUCTIVITY_BOUNDS[1]:
+    if not CONDUCTIVITY_BOUNDS[0] < initial_k < CONDUCTIVITY_BOUNDS[1]:
         raise InversePayloadValidationError(
-            "Field 'config.initial_k' must be within [5.0, 40.0] W/(m·K).",
+            "Field 'config.initial_k' must be strictly between 5.0 and 40.0 W/(m·K).",
             details=[{"field": "config.initial_k", "reason": "out_of_bounds"}],
         )
 
