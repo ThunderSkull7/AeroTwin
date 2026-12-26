@@ -226,3 +226,13 @@ test('getPlaybackStatusView recovers cleanly from error to Synced when a later r
   assert.equal(recovered.badgeLabel, 'Synced')
   assert.equal(recovered.displayedLabel, '6 s')
 })
+
+test('snapTimeToPlaybackStep snaps values to nearest discrete 1 s step within 0–10 s', async () => {
+  const { snapTimeToPlaybackStep } = await import('./playbackState.js')
+  assert.equal(snapTimeToPlaybackStep(5), 5)
+  assert.equal(snapTimeToPlaybackStep(5.4), 5)
+  assert.equal(snapTimeToPlaybackStep(5.6), 6)
+  assert.equal(snapTimeToPlaybackStep(-3), 0)
+  assert.equal(snapTimeToPlaybackStep(14), 10)
+  assert.equal(snapTimeToPlaybackStep(NaN), 5)
+})

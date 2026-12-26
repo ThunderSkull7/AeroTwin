@@ -41,3 +41,18 @@ test('validateSimulationTime enforces 0–10 s window', async () => {
   assert.equal(validateSimulationTime('').valid, false)
   assert.equal(validateSimulationTime(NaN).valid, false)
 })
+
+test('findActiveTimestepPoint matches exact timestep within epsilon and never interpolates', async () => {
+  const { findActiveTimestepPoint } = await import('./chartData.js')
+  const points = [
+    { x: 0, y: 1020 },
+    { x: 5, y: 967.17 },
+    { x: 10, y: 880 },
+  ]
+
+  assert.deepEqual(findActiveTimestepPoint(points, 5), { x: 5, y: 967.17 })
+  assert.deepEqual(findActiveTimestepPoint(points, 5.0000001), { x: 5, y: 967.17 })
+  assert.equal(findActiveTimestepPoint(points, 2.5), null)
+  assert.equal(findActiveTimestepPoint(points, NaN), null)
+  assert.equal(findActiveTimestepPoint([], 5), null)
+})

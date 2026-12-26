@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import ChartContainer from './ChartContainer'
 import {
   DEFAULT_CHART_CONFIG,
+  findActiveTimestepPoint,
   getChartViewState,
   prepareChartData,
   resolveChartAxes,
@@ -16,6 +17,7 @@ import {
  * @param {'waiting'|'loading'|'available'|'error'} [props.status='available']
  * @param {string} [props.errorMessage]
  * @param {string|null} [props.dataSourceLabel]
+ * @param {number|null} [props.activeTimeS]
  */
 export default function TemperatureChart({
   data,
@@ -24,6 +26,9 @@ export default function TemperatureChart({
   subtitle = 'Temperature vs time',
   errorMessage,
   dataSourceLabel = null,
+  activeTimeS = null,
+  waitingTitle,
+  waitingDescription,
 }) {
   const plotRef = useRef(null)
   const plotlyModuleRef = useRef(null)
@@ -31,6 +36,10 @@ export default function TemperatureChart({
 
   const prepared = useMemo(() => prepareChartData(data), [data])
   const axes = useMemo(() => resolveChartAxes(config), [config])
+  const activePoint = useMemo(
+    () => findActiveTimestepPoint(prepared.points, activeTimeS),
+    [prepared.points, activeTimeS],
+  )
   const viewState = getChartViewState(status, prepared)
 
   const isLoading = viewState === 'loading'
@@ -65,25 +74,46 @@ export default function TemperatureChart({
         const textColor = computed.getPropertyValue('--color-dark').trim() || '#302D2A'
         const mutedColor = computed.getPropertyValue('--color-muted-text').trim() || '#635950'
         const borderColor = computed.getPropertyValue('--color-border').trim() || '#CFC6BC'
-        const accentColor = computed.getPropertyValue('--color-accent').trim() || '#BD8065'
+        const accentColor = computed.getPropertyValue('--color-accent').trim() || '#B87550'
 
         const xValues = prepared.points.map((pt) => pt.x)
         const yValues = prepared.points.map((pt) => pt.y)
 
-        const trace = {
-          x: xValues,
-          y: yValues,
-          type: 'scatter',
-          mode: 'lines+markers',
-          name: axes.yTitle,
-          line: { color: accentColor, width: 2 },
-          marker: { color: accentColor, size: 6 },
-          hovertemplate: `${axes.xTitle}: %{x:.3~g}<br>${axes.yTitle}: %{y:.4~g}<extra></extra>`,
+        const traces = [
+          {
+            x: xValues,
+            y: yValues,
+            type: 'scatter',
+            mode: 'lines+markers',
+            name: axes.yTitle,
+            line: { color: accentColor, width: 2 },
+            marker: { color: accentColor, size: 6 },
+            hovertemplate: `${axes.xTitle}: %{x:.3~g}<br>${axes.yTitle}: %{y:.2f}<extra></extra>`,
+          },
+        ]
+
+        if (activePoint) {
+          traces.push({
+            x: [activePoint.x],
+            y: [activePoint.y],
+            type: 'scatter',
+            mode: 'markers',
+            name: 'Active timestep',
+            marker: {
+              color: '#FFFDF9',
+              size: 10,
+              line: { color: '#B87550', width: 2.5 },
+            },
+            hovertemplate: 't = %{x:.3~g} s · %{y:.2f} K<extra></extra>',
+          })
         }
+
+        const hasActiveTime =
+          typeof activeTimeS === 'number' && Number.isFinite(activeTimeS)
 
         const layout = {
           autosize: true,
-          height: 260,
+          showlegend: false,
           margin: { l: 56, r: 20, t: 16, b: 48 },
           paper_bgcolor: 'transparent',
           plot_bgcolor: 'transparent',
@@ -100,6 +130,24 @@ export default function TemperatureChart({
             zerolinecolor: borderColor,
             tickfont: { color: mutedColor },
           },
+          shapes: hasActiveTime
+            ? [
+                {
+                  type: 'line',
+                  xref: 'x',
+                  x0: activeTimeS,
+                  x1: activeTimeS,
+                  yref: 'paper',
+                  y0: 0,
+                  y1: 1,
+                  line: {
+                    color: 'rgba(184, 117, 80, 0.55)',
+                    width: 1.5,
+                    dash: 'dot',
+                  },
+                },
+              ]
+            : [],
         }
 
         const plotConfig = {
@@ -107,7 +155,7 @@ export default function TemperatureChart({
           displayModeBar: false,
         }
 
-        await Plotly.react(container, [trace], layout, plotConfig)
+        await Plotly.react(container, traces, layout, plotConfig)
         if (cancelled) return
 
         resizeObserver = new ResizeObserver(() => {
@@ -128,20 +176,23 @@ export default function TemperatureChart({
     return () => {
       cancelled = true
       if (resizeObserver) resizeObserver.disconnect()
+    }
+  }, [prepared, axes, viewState, plotError, activePoint, activeTimeS])
+
+  useEffect(() => {
+    const container = plotRef.current
+    return () => {
       if (container && plotlyModuleRef.current) {
         plotlyModuleRef.current.purge(container)
       }
     }
-  }, [prepared, axes, viewState, plotError])
+  }, [])
 
   return (
     <ChartContainer
       id="analytics-chart"
       title="Temperature Profile"
       subtitle={subtitle}
-      xLabel={axes.xTitle}
-      yLabel={axes.yTitle}
-      unitText={axes.unitText}
       isEmpty={viewState === 'empty'}
       waiting={isWaiting}
       loading={isLoading}
@@ -149,6 +200,13 @@ export default function TemperatureChart({
       dataSourceLabel={viewState === 'plot' ? dataSourceLabel : null}
       pendingNote={axes.pendingNote}
       omittedCount={viewState === 'plot' ? prepared.invalidCount : 0}
+      waitingTitle={waitingTitle}
+      waitingDescription={waitingDescription}
+      headerReadout={
+        viewState === 'plot' && activePoint
+          ? `t = ${activePoint.x} s · ${activePoint.y.toFixed(2)} K`
+          : null
+      }
     >
       <div
         ref={plotRef}

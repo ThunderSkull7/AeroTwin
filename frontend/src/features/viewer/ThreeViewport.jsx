@@ -1,20 +1,23 @@
-
 import { useCallback, useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
 import bladeMeshUrl from '../../../../data/meshes/turbine_blade.stl?url'
 import { predictMeshTemperaturesInBatches } from '../../services/predictionApi.js'
-import { TURBO_GRADIENT } from './colormap'
 import {
-  DEFAULT_TEMP_MAX_K,
-  DEFAULT_TEMP_MIN_K,
   buildVertexColorBuffer,
   getViewerUnavailableMessage,
 } from './temperatureMapping'
+import {
+  computeCameraFraming,
+  computeColorScaleBounds,
+  deduplicateMeshVertices,
+  expandUniqueTemperatures,
+  toSceneProbePosition,
+} from './viewerHelpers.js'
 import './ThreeViewport.css'
 
-const BATCH_SIZE = 1000
+const BATCH_SIZE = 2500
 
 const BOUNDS = {
   x: [-0.067045, 0.001],
@@ -22,32 +25,74 @@ const BOUNDS = {
   z: [0, 0.02],
 }
 
-const TEMP_MIN = DEFAULT_TEMP_MIN_K
-const TEMP_MAX = DEFAULT_TEMP_MAX_K
-
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value))
+}
+
+function disposeProbeGroup(scene, groupRef) {
+  const group = groupRef.current
+  if (!group) return
+  if (scene) scene.remove(group)
+  group.traverse((obj) => {
+    if (obj.geometry) obj.geometry.dispose()
+    if (obj.material) obj.material.dispose()
+  })
+  groupRef.current = null
+}
+
+function applyVertexColors(geometry, material, prediction, mode) {
+  if (!geometry || !material || !prediction) return
+  const scale = computeColorScaleBounds(mode, {
+    min: prediction.min,
+    max: prediction.max,
+  })
+  const { colors } = buildVertexColorBuffer(
+    prediction.temperatures,
+    prediction.count,
+    scale.min,
+    scale.max,
+  )
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+  material.color.setHex(0xffffff)
+  material.vertexColors = true
+  material.needsUpdate = true
 }
 
 export default function ThreeViewport({
   meshUrl = bladeMeshUrl,
   timeSeconds = 5,
   refreshKey = 0,
+  modelKey = '',
   dataSource = 'live',
   mockHeatmapMessage = '',
+  colorScaleMode = 'auto',
+  probePoint = null,
   onTemperatureRangeChange,
   onPlaybackStateChange,
 }) {
   const containerRef = useRef(null)
+  const sceneRef = useRef(null)
   const cameraRef = useRef(null)
   const controlsRef = useRef(null)
   const defaultViewRef = useRef(null)
+  const geometryRef = useRef(null)
+  const materialRef = useRef(null)
+  const lastPredictionRef = useRef(null)
+  const timestepCacheRef = useRef(new Map())
+  const cacheContextRef = useRef('')
+  const meshCenterRef = useRef(null)
+  const bladeDiagonalRef = useRef(null)
+  const probeGroupRef = useRef(null)
+  const colorScaleModeRef = useRef(colorScaleMode)
 
   const [status, setStatus] = useState('loading')
   const [hasMesh, setHasMesh] = useState(false)
   const [message, setMessage] = useState('Loading turbine blade...')
   const [progress, setProgress] = useState(0)
-  const [temperatureRange, setTemperatureRange] = useState(null)
+
+  useEffect(() => {
+    colorScaleModeRef.current = colorScaleMode
+  }, [colorScaleMode])
 
   const handleResetCamera = useCallback(() => {
     const camera = cameraRef.current
@@ -62,6 +107,65 @@ export default function ThreeViewport({
     controls.update()
   }, [])
 
+  // Instant recolor on Auto-scale <-> Fixed toggle without refetching
+  useEffect(() => {
+    const geometry = geometryRef.current
+    const material = materialRef.current
+    const lastPred = lastPredictionRef.current
+    if (!geometry || !material || !lastPred) return
+    applyVertexColors(geometry, material, lastPred, colorScaleMode)
+  }, [colorScaleMode])
+
+  // Sync 3D probe marker with active Point Inference coordinate
+  useEffect(() => {
+    const scene = sceneRef.current
+    disposeProbeGroup(scene, probeGroupRef)
+
+    if (!scene || !hasMesh || !probePoint || !meshCenterRef.current) return undefined
+
+    const pos = toSceneProbePosition(probePoint, meshCenterRef.current)
+    if (!pos) return undefined
+
+    const diagonal = bladeDiagonalRef.current || 0.08
+    const coreRadius = diagonal * 0.018
+
+    const group = new THREE.Group()
+    group.name = 'point-inference-probe'
+    group.position.set(pos[0], pos[1], pos[2])
+
+    // Crisp copper outer outline visible from every angle, including interior points
+    const outlineGeo = new THREE.SphereGeometry(coreRadius * 1.32, 20, 20)
+    const outlineMat = new THREE.MeshBasicMaterial({
+      color: 0xb87550,
+      side: THREE.BackSide,
+      depthTest: false,
+      transparent: true,
+      opacity: 0.98,
+    })
+    const outlineMesh = new THREE.Mesh(outlineGeo, outlineMat)
+    outlineMesh.renderOrder = 9
+
+    // Warm ivory core dot (no neon glow)
+    const coreGeo = new THREE.SphereGeometry(coreRadius, 20, 20)
+    const coreMat = new THREE.MeshBasicMaterial({
+      color: 0xfffdf9,
+      depthTest: false,
+      transparent: true,
+      opacity: 0.96,
+    })
+    const coreMesh = new THREE.Mesh(coreGeo, coreMat)
+    coreMesh.renderOrder = 10
+
+    group.add(outlineMesh)
+    group.add(coreMesh)
+    scene.add(group)
+    probeGroupRef.current = group
+
+    return () => {
+      disposeProbeGroup(scene, probeGroupRef)
+    }
+  }, [probePoint, hasMesh])
+
   useEffect(() => {
     const container = containerRef.current
     if (!container) return undefined
@@ -74,19 +178,13 @@ export default function ThreeViewport({
     let material = null
 
     const scene = new THREE.Scene()
-    scene.background = new THREE.Color(0x302D2A)
+    scene.background = new THREE.Color(0x302d2a)
+    sceneRef.current = scene
 
     const width = container.clientWidth || 1
     const height = container.clientHeight || 1
 
-    const camera = new THREE.PerspectiveCamera(
-      45,
-      width / height,
-      0.0001,
-      100,
-    )
-
-    camera.position.set(0.1, 0.08, 0.12)
+    const camera = new THREE.PerspectiveCamera(45, width / height, 0.0001, 100)
     cameraRef.current = camera
 
     const renderer = new THREE.WebGLRenderer({ antialias: true })
@@ -108,7 +206,6 @@ export default function ThreeViewport({
     const resizeObserver = new ResizeObserver(() => {
       const w = container.clientWidth
       const h = container.clientHeight
-
       if (!w || !h) return
 
       camera.aspect = w / h
@@ -127,11 +224,14 @@ export default function ThreeViewport({
     animate()
 
     async function loadAndPredict() {
+      let meshVertexCount = null
       try {
         setStatus('loading')
         setHasMesh(false)
         setProgress(0)
-        setTemperatureRange(null)
+        lastPredictionRef.current = null
+        meshCenterRef.current = null
+        bladeDiagonalRef.current = null
         setMessage('Loading turbine blade geometry...')
 
         const requestedTime = clamp(
@@ -161,6 +261,7 @@ export default function ThreeViewport({
 
         const position = geometry.getAttribute('position')
         const count = position.count
+        meshVertexCount = count
 
         if (!count) {
           throw new Error('The STL file contains no vertices.')
@@ -171,6 +272,8 @@ export default function ThreeViewport({
         geometry.boundingBox.getCenter(center)
         geometry.boundingBox.getSize(size)
 
+        meshCenterRef.current = { x: center.x, y: center.y, z: center.z }
+
         material = new THREE.MeshStandardMaterial({
           color: 0x94a3b8,
           roughness: 0.42,
@@ -178,25 +281,39 @@ export default function ThreeViewport({
         })
 
         mesh = new THREE.Mesh(geometry, material)
-        // Center only the displayed mesh. Predictions use original coordinates.
+        // Center only the displayed mesh. Predictions & probe marker use original coordinates.
         mesh.position.sub(center)
         scene.add(mesh)
 
-        const maxDimension = Math.max(size.x, size.y, size.z) || 1
-        const distance = maxDimension * 2.5
+        geometryRef.current = geometry
+        materialRef.current = material
 
-        camera.near = Math.max(maxDimension / 1000, 0.0001)
-        camera.far = maxDimension * 100
+        const framing = computeCameraFraming({
+          sizeX: size.x,
+          sizeY: size.y,
+          sizeZ: size.z,
+          fovDeg: camera.fov,
+          aspect: (container.clientWidth || 1) / (container.clientHeight || 1),
+          fillFraction: 0.55,
+        })
+        bladeDiagonalRef.current = framing.diagonal
+
+        camera.near = framing.near
+        camera.far = framing.far
         camera.position.set(
-          distance * 0.75,
-          distance * 0.5,
-          distance * 0.85,
+          framing.position[0],
+          framing.position[1],
+          framing.position[2],
         )
         camera.updateProjectionMatrix()
 
-        controls.target.set(0, 0, 0)
-        controls.minDistance = maxDimension * 0.4
-        controls.maxDistance = maxDimension * 6
+        controls.target.set(
+          framing.target[0],
+          framing.target[1],
+          framing.target[2],
+        )
+        controls.minDistance = framing.minDistance
+        controls.maxDistance = framing.maxDistance
         controls.update()
 
         defaultViewRef.current = {
@@ -206,10 +323,15 @@ export default function ThreeViewport({
         setHasMesh(true)
 
         if (dataSource === 'mock') {
-          setTemperatureRange(null)
           onTemperatureRangeChange?.(null)
           setProgress(0)
           setStatus('ready')
+          onPlaybackStateChange?.({
+            status: 'ready',
+            loadedTimeS: null,
+            vertexCount: count,
+            errorMessage: '',
+          })
           setMessage(
             mockHeatmapMessage ||
               'Mock per-vertex heatmap unavailable — mock samples contain aggregate/probe values only. Showing neutral blade mesh.',
@@ -217,73 +339,105 @@ export default function ThreeViewport({
           return
         }
 
+        const cacheContext = `${meshUrl}|${refreshKey}|${modelKey}`
+        if (cacheContextRef.current !== cacheContext) {
+          timestepCacheRef.current.clear()
+          cacheContextRef.current = cacheContext
+        }
+
+        const cachedPrediction = timestepCacheRef.current.get(requestedTime)
+        if (cachedPrediction && cachedPrediction.count === count) {
+          lastPredictionRef.current = cachedPrediction
+          applyVertexColors(
+            geometry,
+            material,
+            cachedPrediction,
+            colorScaleModeRef.current,
+          )
+          onTemperatureRangeChange?.({
+            min: cachedPrediction.min,
+            max: cachedPrediction.max,
+          })
+          setProgress(100)
+          setStatus('ready')
+          onPlaybackStateChange?.({
+            status: 'ready',
+            loadedTimeS: requestedTime,
+            vertexCount: cachedPrediction.count,
+            errorMessage: '',
+          })
+          setMessage(
+            `PINN mesh loaded (cached) · ${cachedPrediction.uniqueCount.toLocaleString()} unique / ${cachedPrediction.count.toLocaleString()} vertices · ${requestedTime} s`,
+          )
+          return
+        }
+
         const originalPositions = new Float32Array(position.array)
-        setMessage(`Preparing ${count.toLocaleString()} mesh vertices...`)
+        const { uniquePositions, vertexToUniqueIndex, uniqueCount } =
+          deduplicateMeshVertices(originalPositions)
+        setMessage(
+          `Preparing ${uniqueCount.toLocaleString()} unique vertices (${count.toLocaleString()} total)...`,
+        )
 
         const coordinates = []
-
-        for (let i = 0; i < count; i++) {
+        for (let i = 0; i < uniqueCount; i++) {
           coordinates.push({
-            x: clamp(originalPositions[i * 3], ...BOUNDS.x),
-            y: clamp(originalPositions[i * 3 + 1], ...BOUNDS.y),
-            z: clamp(originalPositions[i * 3 + 2], ...BOUNDS.z),
+            x: clamp(uniquePositions[i * 3], ...BOUNDS.x),
+            y: clamp(uniquePositions[i * 3 + 1], ...BOUNDS.y),
+            z: clamp(uniquePositions[i * 3 + 2], ...BOUNDS.z),
             t: requestedTime,
           })
         }
 
-        const totalBatches = Math.ceil(count / BATCH_SIZE)
+        const totalBatches = Math.ceil(uniqueCount / BATCH_SIZE)
         setMessage(`Calculating temperatures (0/${totalBatches} batches)...`)
 
-        const { temperatures } = await predictMeshTemperaturesInBatches({
-          coordinates,
-          batchSize: BATCH_SIZE,
-          allowMock: false,
-          signal: abortController.signal,
-          onProgress: (pct) => {
-            if (!disposed) setProgress(pct)
-          },
-        })
+        const { temperatures: uniqueTemperatures } =
+          await predictMeshTemperaturesInBatches({
+            coordinates,
+            batchSize: BATCH_SIZE,
+            allowMock: false,
+            signal: abortController.signal,
+            onProgress: (pct) => {
+              if (!disposed) setProgress(pct)
+            },
+          })
 
         if (disposed) return
 
-        const resetToNeutral = () => {
-          if (geometry?.getAttribute('color')) {
-            geometry.deleteAttribute('color')
-          }
-          if (material) {
-            material.color.setHex(0x94a3b8)
-            material.vertexColors = false
-            material.needsUpdate = true
-          }
-          setTemperatureRange(null)
-        }
-
-        const { colors, min, max } = buildVertexColorBuffer(
+        const temperatures = expandUniqueTemperatures(
+          uniqueTemperatures,
+          vertexToUniqueIndex,
+        )
+        const { min, max } = buildVertexColorBuffer(temperatures, count)
+        const storedPrediction = {
           temperatures,
           count,
-          TEMP_MIN,
-          TEMP_MAX,
+          uniqueCount,
+          min,
+          max,
+        }
+        timestepCacheRef.current.set(requestedTime, storedPrediction)
+        lastPredictionRef.current = storedPrediction
+
+        applyVertexColors(
+          geometry,
+          material,
+          storedPrediction,
+          colorScaleModeRef.current,
         )
 
-        geometry.setAttribute(
-          'color',
-          new THREE.BufferAttribute(colors, 3),
-        )
-        material.color.setHex(0xffffff)
-        material.vertexColors = true
-        material.needsUpdate = true
-
-        setTemperatureRange({ min, max })
         onTemperatureRangeChange?.({ min, max })
         setProgress(100)
         setStatus('ready')
         onPlaybackStateChange?.({
           status: 'ready',
           loadedTimeS: requestedTime,
+          vertexCount: count,
           errorMessage: '',
         })
         setMessage(
-          `Real PINN temperature map loaded · ${count.toLocaleString()} vertices · ${requestedTime} s`,
+          `PINN mesh loaded · ${uniqueCount.toLocaleString()} unique / ${count.toLocaleString()} vertices · ${requestedTime} s`,
         )
       } catch (error) {
         if (disposed || error.name === 'AbortError') return
@@ -298,13 +452,14 @@ export default function ThreeViewport({
           material.vertexColors = false
           material.needsUpdate = true
         }
-        setTemperatureRange(null)
+        lastPredictionRef.current = null
         onTemperatureRangeChange?.(null)
         setStatus('error')
         const detail = error.message || 'Failed to generate temperature map.'
         onPlaybackStateChange?.({
           status: 'error',
           loadedTimeS: null,
+          vertexCount: meshVertexCount,
           errorMessage: detail,
         })
         setMessage(getViewerUnavailableMessage(detail, Boolean(mesh)))
@@ -320,10 +475,15 @@ export default function ThreeViewport({
       cancelAnimationFrame(animationFrame)
       resizeObserver.disconnect()
       controls.dispose()
+      disposeProbeGroup(scene, probeGroupRef)
 
+      sceneRef.current = null
       cameraRef.current = null
       controlsRef.current = null
       defaultViewRef.current = null
+      geometryRef.current = null
+      materialRef.current = null
+      lastPredictionRef.current = null
 
       if (mesh) scene.remove(mesh)
       if (geometry) geometry.dispose()
@@ -335,7 +495,7 @@ export default function ThreeViewport({
         container.removeChild(renderer.domElement)
       }
     }
-  }, [meshUrl, timeSeconds, refreshKey, dataSource, mockHeatmapMessage])
+  }, [meshUrl, timeSeconds, refreshKey, modelKey, dataSource, mockHeatmapMessage])
 
   return (
     <div className="three-viewport-wrapper">
@@ -379,26 +539,6 @@ export default function ThreeViewport({
           </div>
         )}
       </div>
-
-      {status === 'ready' && (
-        <div className="temperature-legend">
-          <div className="legend-heading">Temperature distribution</div>
-          <div
-            className="legend-gradient"
-            style={{ background: TURBO_GRADIENT }}
-          />
-          <div className="legend-values">
-            <span>{TEMP_MIN} K</span>
-            <span>{TEMP_MAX} K</span>
-          </div>
-          {temperatureRange && (
-            <div className="legend-range">
-              Actual range: {temperatureRange.min.toFixed(1)}–
-              {temperatureRange.max.toFixed(1)} K
-            </div>
-          )}
-        </div>
-      )}
     </div>
   )
 }
