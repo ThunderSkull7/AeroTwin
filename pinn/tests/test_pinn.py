@@ -2,19 +2,48 @@
 
 from __future__ import annotations
 
+import math
 import unittest
 
 import torch
 import torch.nn as nn
 
+from models.pinn_model import AeroTwinPINN, BasicHeatNN
+from physics.heat_equation import PhysicsConfig, make_deepxde_pde
 from pinn.model import AeroTwinModel
-from pinn.pinn import (
+import pinn.pinn as pinn_pipeline
+from pinn.training.losses import (
     ALPHA,
+    DELTA_T,
     DT,
     DX,
-    analytical_temperature,
+    DY,
+    DZ,
+    T_REF,
     calculate_physics_residual,
 )
+
+
+def analytical_temperature(coordinates: torch.Tensor) -> torch.Tensor:
+    """Exact separable 3D transient heat-equation solution in normalized units."""
+    x_hat = coordinates[:, 0:1]
+    y_hat = coordinates[:, 1:2]
+    z_hat = coordinates[:, 2:3]
+    t_hat = coordinates[:, 3:4]
+
+    x_unit = (x_hat + 1.0) / 2.0
+    y_unit = (y_hat + 1.0) / 2.0
+    z_unit = (z_hat + 1.0) / 2.0
+    physical_time = (t_hat + 1.0) * DT / 2.0
+
+    decay_rate = ALPHA * math.pi**2 * ((1.0 / DX**2) + (1.0 / DY**2) + (1.0 / DZ**2))
+    decay = torch.exp(-decay_rate * physical_time)
+    temp_k = T_REF + 250.0 * decay * (
+        torch.sin(math.pi * x_unit)
+        * torch.sin(math.pi * y_unit)
+        * torch.sin(math.pi * z_unit)
+    )
+    return (temp_k - T_REF) / DELTA_T
 
 
 class _QuadraticTestModel(nn.Module):
@@ -92,3 +121,24 @@ class PinnModelAndResidualTests(unittest.TestCase):
             rtol=1e-4,
             atol=1e-5,
         )
+
+    def test_pinn_pipeline_imports_and_deepxde_pde_residual(self) -> None:
+        cfg = PhysicsConfig()
+        self.assertTrue(callable(pinn_pipeline.train_week1_baseline))
+        self.assertTrue(callable(pinn_pipeline.train_week2_pinn))
+
+        for cls in (BasicHeatNN, AeroTwinPINN):
+            net = cls(bounds=cfg.bounds, hidden_layers=(16, 16), input_dim=4)
+            x = torch.tensor(
+                [[-0.03, 0.015, 0.01, 2.0], [-0.02, 0.02, 0.005, 5.0]],
+                dtype=torch.float32,
+                requires_grad=True,
+            )
+            y = net(x)
+            self.assertEqual(tuple(y.shape), (2, 1))
+            self.assertTrue(torch.isfinite(y).all())
+
+            pde_fn = make_deepxde_pde(cfg)
+            res = pde_fn(x, y)
+            self.assertEqual(tuple(res.shape), (2, 1))
+            self.assertTrue(torch.isfinite(res).all())
