@@ -7,6 +7,7 @@ export default function SectionPanel({
   subtitle,
   status = 'Unavailable',
   statusTone = 'neutral',
+  headerRight = null,
   className = '',
   children,
 }) {
@@ -25,7 +26,7 @@ export default function SectionPanel({
           </h2>
           {subtitle && <p className="panel-subtitle">{subtitle}</p>}
         </div>
-        <StatusBadge label={status} tone={statusTone} />
+        {headerRight || (status && <StatusBadge label={status} tone={statusTone} />)}
       </div>
       <div className="panel-body">{children}</div>
     </section>

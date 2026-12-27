@@ -200,3 +200,13 @@
     font-size: 11px;
   }
 }
+
+@media (max-width: 520px) {
+  .temperature-legend {
+    display: none;
+  }
+
+  .three-viewport-overlay {
+    max-width: calc(100% - 1.5rem);
+  }
+}

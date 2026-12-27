@@ -258,3 +258,49 @@ export function buildTimeSweepCoordinates({
   }
   return coords
 }
+
+/**
+ * Find an exact point matching activeTimeS (within floating-point epsilon).
+ * Never interpolates when no exact timestamp sample exists.
+ */
+export function findActiveTimestepPoint(points, activeTimeS, epsilon = 1e-6) {
+  if (!Array.isArray(points) || points.length === 0) return null
+  if (typeof activeTimeS !== 'number' || !Number.isFinite(activeTimeS)) return null
+
+  const matched = points.find(
+    (pt) =>
+      pt != null &&
+      typeof pt.x === 'number' &&
+      Number.isFinite(pt.x) &&
+      typeof pt.y === 'number' &&
+      Number.isFinite(pt.y) &&
+      Math.abs(pt.x - activeTimeS) <= epsilon,
+  )
+  return matched ? { x: matched.x, y: matched.y } : null
+}
+
+/**
+ * Build a deterministic string key representing the rendered Plotly chart state.
+ * Allows skipping redundant Plotly.react redraws when inputs are unchanged.
+ */
+export function buildChartRenderSignature({
+  points,
+  axes,
+  activeTimeS,
+  activePoint,
+  colors,
+}) {
+  const pointKey = Array.isArray(points)
+    ? points.map((pt) => `${pt.x}:${pt.y}`).join('|')
+    : ''
+  const activeKey = activePoint ? `${activePoint.x}:${activePoint.y}` : 'none'
+  const lineTimeKey =
+    typeof activeTimeS === 'number' && Number.isFinite(activeTimeS)
+      ? String(activeTimeS)
+      : 'none'
+  const axisKey = axes ? `${axes.xTitle}|${axes.yTitle}` : ''
+  const colorKey = colors
+    ? `${colors.text}|${colors.muted}|${colors.border}|${colors.accent}`
+    : ''
+  return `${axisKey}#${colorKey}#${lineTimeKey}#${activeKey}#${pointKey}`
+}

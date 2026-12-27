@@ -172,6 +172,9 @@ export function validateTemperatureSamples(
  * Build a Three.js RGB vertex color Float32Array from validated temperatures.
  * Throws if validation status !== 'valid' so partial, mismatched, or invalid
  * inputs never render as a heatmap.
+ *
+ * When `targetBuffer` is a Float32Array of length `expectedCount * 3`, it is
+ * populated in-place to avoid per-update buffer allocations.
  */
 export function buildVertexColorBuffer(
   temperatures,
@@ -179,6 +182,7 @@ export function buildVertexColorBuffer(
   minTemp = TEMP_COLOR_SCALE_K.min,
   maxTemp = TEMP_COLOR_SCALE_K.max,
   validityLimits = TEMP_VALIDITY_LIMITS_K,
+  targetBuffer = null,
 ) {
   const validation = validateTemperatureSamples(
     temperatures,
@@ -191,7 +195,11 @@ export function buildVertexColorBuffer(
 
   const scaleMin = minTemp
   const scaleMax = maxTemp
-  const colors = new Float32Array(expectedCount * 3)
+  const requiredLength = expectedCount * 3
+  const colors =
+    targetBuffer instanceof Float32Array && targetBuffer.length === requiredLength
+      ? targetBuffer
+      : new Float32Array(requiredLength)
 
   for (let i = 0; i < expectedCount; i++) {
     const [r, g, b] = sampleTurboRgb(temperatures[i], scaleMin, scaleMax)

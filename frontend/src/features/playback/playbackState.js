@@ -139,3 +139,13 @@ export function getPlaybackStatusView({
     detail: 'No prediction loaded yet.',
   }
 }
+
+/**
+ * Snap a numeric timestamp (s) to the nearest discrete 1 s playback step in [0, 10].
+ */
+export function snapTimeToPlaybackStep(value) {
+  const num = Number(value)
+  if (!Number.isFinite(num)) return DEFAULT_TIME_S
+  const clamped = Math.max(TIME_MIN_S, Math.min(TIME_MAX_S, num))
+  return Math.round(clamped / PLAYBACK_STEP_S) * PLAYBACK_STEP_S
+}
