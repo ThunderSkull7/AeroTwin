@@ -1,0 +1,148 @@
+{
+  "schema_version": "1.0",
+  "owner": "Samarth (samarth branch)",
+  "day": "Week 4, Day 22",
+  "frozen_seed": 20261226,
+  "locked_npz_path": "data/benchmarks/frozen_validation_sets.npz",
+  "locked_npz_sha256": "59accb521c3fd4e24558f27e5e1a7a8845f303dbc7cc30b2305b30b9623fc1f5",
+  "locked_npz_bytes": 665865,
+  "benchmark_label": "analytical_heat_benchmark_not_cfd",
+  "benchmark_label_notice": "Exact analytical solution to the 3D transient heat equation over the bounding box (not full Navier-Stokes CFD or experimental rig telemetry).",
+  "domain_bounds": {
+    "x_m": [
+      -0.06704545021057129,
+      0.0009996641892939806
+    ],
+    "y_m": [
+      -0.0009972804691642523,
+      0.03799999877810478
+    ],
+    "z_m": [
+      0.0,
+      0.019999999552965164
+    ],
+    "t_s": [
+      0.0,
+      10.0
+    ]
+  },
+  "physical_constants": {
+    "material": "Inconel 718 @ 298 K",
+    "k_true_w_mk": 11.4,
+    "rho_kg_m3": 8190.0,
+    "c_p_j_kgk": 435.0,
+    "alpha_m2_s": 3.1998652688307863e-06,
+    "T_ref_k": 800.0,
+    "delta_T_k": 500.0,
+    "amplitude_k": 250.0
+  },
+  "splits": {
+    "val_interior": {
+      "count": 2000,
+      "role": "PDE residual & held-out interior accuracy"
+    },
+    "val_bc": {
+      "count": 800,
+      "regions": {
+        "airfoil": 554,
+        "root": 117,
+        "tip": 129
+      },
+      "role": "Boundary condition error (STL airfoil/root/tip)"
+    },
+    "val_ic": {
+      "count": 600,
+      "interior": 480,
+      "boundary": 120,
+      "role": "Initial condition t = 0.0 s error"
+    },
+    "val_grid_reference": {
+      "count": 14641,
+      "grid_shape": [
+        11,
+        11,
+        11,
+        11
+      ],
+      "timestamps_s": [
+        0.0,
+        1.0,
+        2.0,
+        3.0,
+        4.0,
+        5.0,
+        6.0,
+        7.0,
+        8.0,
+        9.0,
+        10.0
+      ],
+      "role": "Full 4D analytical reference grid (MAE/RMSE/Rel L2)"
+    },
+    "val_playback_mesh": {
+      "unique_stl_vertices": 2360,
+      "timestamps_s": [
+        0.0,
+        1.0,
+        2.0,
+        3.0,
+        4.0,
+        5.0,
+        6.0,
+        7.0,
+        8.0,
+        9.0,
+        10.0
+      ],
+      "total_frame_evaluations": 25960,
+      "frontend_batch_size_ref": 2500,
+      "role": "3D viewer STL playback frame accuracy & single-batch latency"
+    },
+    "val_probe_timeseries": {
+      "probes": {
+        "0_root_near_interior": [
+          -0.03859694464911653,
+          0.016999616671501856,
+          2.654449870062453e-06
+        ],
+        "1_blade_interior_centroid": [
+          -0.04420926502495409,
+          0.018909700098466854,
+          0.010067117905311063
+        ],
+        "2_tip_near_interior": [
+          -0.015815077578783032,
+          0.006150459624877442,
+          0.019991182226483946
+        ]
+      },
+      "total_rows": 33,
+      "role": "Plotly TemperatureChart PINN vs. Reference line series"
+    },
+    "val_inverse_sensors": {
+      "files": [
+        "data/sensors/sensors_clean.npz",
+        "data/sensors/sensors_noise_0p5k.npz",
+        "data/sensors/sensors_noise_1p0k.npz",
+        "data/sensors/sensors_noise_2p0k.npz"
+      ],
+      "points_per_variant": 264,
+      "role": "Inverse conductivity k recovery & Sensor MSE"
+    }
+  },
+  "disjointness_verification": {
+    "val_interior_min_3d_dist_to_seen_m": 0.00010199329392287852,
+    "val_interior_min_4d_norm_dist_to_seen": 0.016632599819372238,
+    "val_bc_min_3d_dist_to_seen_m": 0.00010233086932795284,
+    "val_bc_min_4d_norm_dist_to_seen": 0.009080387942816907,
+    "val_ic_min_3d_dist_to_seen_m": 0.00010829841228369756,
+    "val_ic_min_4d_norm_dist_to_seen": 0.006163098042625459,
+    "min_required_3d_dist_m": 0.0001,
+    "min_required_4d_norm_dist": 0.001
+  },
+  "training_leakage_sources_checked": [
+    "data/collocation/sample_collocation.npz (X_int, X_bc, X_ic)",
+    "data/sensors/sensors_clean.npz (X_obs)",
+    "data/synthetic/benchmark_3d_heat.npz (X)"
+  ]
+}
