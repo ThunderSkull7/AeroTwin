@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import TemperatureChart from '../features/analytics/TemperatureChart'
 import {
   DEFAULT_CHART_CONFIG,
@@ -23,12 +23,7 @@ import {
   getExactMockSample,
   getMockHeatmapAvailability,
 } from '../features/playback/mockPlaybackData.js'
-import {
-  buildLivePlaybackRequest,
-  classifyPlaybackError,
-  createRequestSequencer,
-  extractLivePlaybackPoint,
-} from '../features/playback/livePlaybackController.js'
+import { createRequestSequencer } from '../features/playback/livePlaybackController.js'
 import { TURBO_GRADIENT } from '../features/viewer/colormap'
 import {
   TEMP_COLOR_SCALE_K,
@@ -114,32 +109,35 @@ export default function App() {
   const [viewerTemperatureRange, setViewerTemperatureRange] = useState(null)
   const [colorScaleMode, setColorScaleMode] = useState('auto')
   const [playbackTime, setPlaybackTime] = useState(Number(INITIAL_INPUT.t))
-  const [playbackSource, setPlaybackSource] = useState('live')
+  const [playbackSource] = useState('live')
   const [playbackViewer, setPlaybackViewer] = useState({
     status: 'loading',
     loadedTimeS: null,
     vertexCount: null,
     errorMessage: '',
   })
-  const playbackSeqRef = useRef(createRequestSequencer())
-  const [, setLivePlaybackProbe] = useState({
-    status: 'waiting',
-    displayedTimeS: null,
-    point: null,
-    errorMessage: '',
-  })
-  const mockPlaybackLookup =
-    playbackSource === 'mock'
-      ? getExactMockSample(MOCK_PLAYBACK_SAMPLES, playbackTime)
-      : null
-  const mockChartSync =
-    playbackSource === 'mock'
-      ? buildMockPlaybackChartPoints(MOCK_PLAYBACK_SAMPLES, playbackTime)
-      : null
-  const mockHeatmapState =
-    playbackSource === 'mock'
-      ? getMockHeatmapAvailability(mockPlaybackLookup)
-      : null
+  const sweepSeqRef = useRef(createRequestSequencer())
+  const mockPlaybackLookup = useMemo(
+    () =>
+      playbackSource === 'mock'
+        ? getExactMockSample(MOCK_PLAYBACK_SAMPLES, playbackTime)
+        : null,
+    [playbackSource, playbackTime],
+  )
+  const mockChartSync = useMemo(
+    () =>
+      playbackSource === 'mock'
+        ? buildMockPlaybackChartPoints(MOCK_PLAYBACK_SAMPLES, playbackTime)
+        : null,
+    [playbackSource, playbackTime],
+  )
+  const mockHeatmapState = useMemo(
+    () =>
+      playbackSource === 'mock'
+        ? getMockHeatmapAvailability(mockPlaybackLookup)
+        : null,
+    [playbackSource, mockPlaybackLookup],
+  )
   const [loading, setLoading] = useState(false)
   const [sweepLoading, setSweepLoading] = useState(false)
   const [historyLoading, setHistoryLoading] = useState(false)
@@ -176,77 +174,15 @@ export default function App() {
     : useDevMock
       ? undefined
       : liveAnalytics.errorMessage
+  const liveSweepChartPoints = useMemo(
+    () => mapPredictionToChartPoints(sweepPrediction, DEFAULT_CHART_CONFIG.xField),
+    [sweepPrediction],
+  )
   const analyticsChartData = useMockPlayback
     ? mockChartSync.points
     : useDevMock
       ? MOCK_DATASETS[devDatasetKey]
-      : mapPredictionToChartPoints(sweepPrediction, DEFAULT_CHART_CONFIG.xField)
-
-  useEffect(() => {
-    if (playbackSource !== 'live' || !health) return undefined
-
-    const controller = new AbortController()
-    const requestId = playbackSeqRef.current.next()
-    const x = Number(INITIAL_INPUT.x)
-    const y = Number(INITIAL_INPUT.y)
-    const z = Number(INITIAL_INPUT.z)
-
-    let requestBody
-    try {
-      requestBody = buildLivePlaybackRequest({ x, y, z, t: playbackTime })
-    } catch (err) {
-      const classified = classifyPlaybackError(err)
-      setLivePlaybackProbe((prev) => ({
-        ...prev,
-        status: 'error',
-        errorMessage: classified.message,
-      }))
-      return undefined
-    }
-
-    setLivePlaybackProbe((prev) => ({
-      ...prev,
-      status: 'loading',
-      errorMessage: '',
-    }))
-
-    requestPrediction({
-      ...requestBody,
-      signal: controller.signal,
-    })
-      .then((response) => {
-        if (!playbackSeqRef.current.isCurrent(requestId)) return
-        const extracted = extractLivePlaybackPoint(response, playbackTime)
-        if (!extracted.ok) {
-          setLivePlaybackProbe((prev) => ({
-            ...prev,
-            status: 'error',
-            errorMessage: extracted.reason,
-          }))
-          return
-        }
-        setLivePlaybackProbe({
-          status: 'ready',
-          displayedTimeS: extracted.displayedTimeS,
-          point: extracted.point,
-          errorMessage: '',
-        })
-      })
-      .catch((err) => {
-        if (!playbackSeqRef.current.isCurrent(requestId)) return
-        const classified = classifyPlaybackError(err)
-        if (classified.kind === 'aborted') return
-        setLivePlaybackProbe((prev) => ({
-          ...prev,
-          status: 'error',
-          errorMessage: classified.message,
-        }))
-      })
-
-    return () => {
-      controller.abort()
-    }
-  }, [playbackSource, playbackTime, health])
+      : liveSweepChartPoints
 
   useEffect(() => {
     if (!saveMessage || !saveMessage.startsWith('Simulation saved')) return undefined
@@ -256,9 +192,12 @@ export default function App() {
 
   const checkBackend = useCallback(async () => {
     try {
-      setHealth(await fetchHealth())
+      const nextHealth = await fetchHealth()
+      setHealth((prev) =>
+        JSON.stringify(prev) === JSON.stringify(nextHealth) ? prev : nextHealth,
+      )
     } catch {
-      setHealth(null)
+      setHealth((prev) => (prev === null ? prev : null))
     }
   }, [])
 
@@ -297,6 +236,7 @@ export default function App() {
   }
 
   async function fetchTimeSweepForPoint({ x, y, z }) {
+    const requestId = sweepSeqRef.current.next()
     setSweepLoading(true)
     setSweepError('')
     try {
@@ -305,18 +245,24 @@ export default function App() {
         coordinates: sweepCoordinates,
         allowMock: false,
       })
+      if (!sweepSeqRef.current.isCurrent(requestId)) return
       setSweepPrediction(sweepData)
     } catch (sweepErr) {
+      if (!sweepSeqRef.current.isCurrent(requestId)) return
       setSweepPrediction(null)
       setSweepError(sweepErr.message || 'Could not load 0–10 s temperature curve.')
     } finally {
-      setSweepLoading(false)
+      if (sweepSeqRef.current.isCurrent(requestId)) {
+        setSweepLoading(false)
+      }
     }
   }
 
   async function runPrediction(event) {
     event.preventDefault()
+    sweepSeqRef.current.next()
     setLoading(true)
+    setSweepLoading(false)
     setError('')
     setSweepError('')
     setSaveMessage('')
@@ -466,6 +412,8 @@ export default function App() {
       }
 
       if (Array.isArray(run.predictions) && run.predictions.length > 1) {
+        sweepSeqRef.current.next()
+        setSweepLoading(false)
         setSweepPrediction({
           predictions: run.predictions,
           isMock: false,
@@ -483,6 +431,8 @@ export default function App() {
           z: Number(firstCoord.z),
         })
       } else {
+        sweepSeqRef.current.next()
+        setSweepLoading(false)
         setSweepPrediction(null)
       }
     } catch (err) {

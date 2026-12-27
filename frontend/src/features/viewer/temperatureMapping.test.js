@@ -150,3 +150,22 @@ test('validateTemperatureSamples flags 199.9 and 2000.1, accepts 200 and 2000, a
   assert.equal(buf.min, 200)
   assert.equal(buf.max, 2000)
 })
+
+test('buildVertexColorBuffer reuses matching targetBuffer in-place and reallocates on length mismatch', () => {
+  const tempsA = [350, 700, 1150]
+  const tempsB = [400, 800, 1200]
+  const reusable = new Float32Array(9)
+
+  const first = buildVertexColorBuffer(tempsA, 3, 300, 1300, undefined, reusable)
+  assert.equal(first.colors, reusable)
+
+  const expectedB = buildVertexColorBuffer(tempsB, 3, 300, 1300)
+  const second = buildVertexColorBuffer(tempsB, 3, 300, 1300, undefined, reusable)
+  assert.equal(second.colors, reusable)
+  assert.deepEqual(second.colors, expectedB.colors)
+
+  const wrongSize = new Float32Array(6)
+  const fallback = buildVertexColorBuffer(tempsA, 3, 300, 1300, undefined, wrongSize)
+  assert.notEqual(fallback.colors, wrongSize)
+  assert.equal(fallback.colors.length, 9)
+})

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import ChartContainer from './ChartContainer'
 import {
   DEFAULT_CHART_CONFIG,
+  buildChartRenderSignature,
   findActiveTimestepPoint,
   getChartViewState,
   prepareChartData,
@@ -32,6 +33,9 @@ export default function TemperatureChart({
 }) {
   const plotRef = useRef(null)
   const plotlyModuleRef = useRef(null)
+  const resizeObserverRef = useRef(null)
+  const lastPlotContainerRef = useRef(null)
+  const lastPlotSignatureRef = useRef(null)
   const [plotError, setPlotError] = useState(null)
 
   const prepared = useMemo(() => prepareChartData(data), [data])
@@ -53,28 +57,52 @@ export default function TemperatureChart({
   useEffect(() => {
     const container = plotRef.current
     if (!container || viewState !== 'plot' || plotError) {
-      if (container && plotlyModuleRef.current) {
-        plotlyModuleRef.current.purge(container)
+      if (resizeObserverRef.current) {
+        resizeObserverRef.current.disconnect()
+        resizeObserverRef.current = null
       }
+      if (lastPlotContainerRef.current && plotlyModuleRef.current) {
+        plotlyModuleRef.current.purge(lastPlotContainerRef.current)
+      }
+      lastPlotContainerRef.current = null
+      lastPlotSignatureRef.current = null
+      return undefined
+    }
+
+    const computed = getComputedStyle(document.documentElement)
+    const themeColors = {
+      text: computed.getPropertyValue('--color-dark').trim() || '#302D2A',
+      muted: computed.getPropertyValue('--color-muted-text').trim() || '#635950',
+      border: computed.getPropertyValue('--color-border').trim() || '#CFC6BC',
+      accent: computed.getPropertyValue('--color-accent').trim() || '#B87550',
+    }
+    const signature = buildChartRenderSignature({
+      points: prepared.points,
+      axes,
+      activeTimeS,
+      activePoint,
+      colors: themeColors,
+    })
+
+    if (
+      lastPlotContainerRef.current === container &&
+      lastPlotSignatureRef.current === signature
+    ) {
       return undefined
     }
 
     let cancelled = false
-    let resizeObserver = null
 
     async function renderPlot() {
       try {
-        const mod = await import('plotly.js-dist-min')
-        const Plotly = mod.default || mod
+        let Plotly = plotlyModuleRef.current
+        if (!Plotly) {
+          const mod = await import('plotly.js-dist-min')
+          Plotly = mod.default || mod
+          if (cancelled || !plotRef.current) return
+          plotlyModuleRef.current = Plotly
+        }
         if (cancelled || !plotRef.current) return
-
-        plotlyModuleRef.current = Plotly
-
-        const computed = getComputedStyle(document.documentElement)
-        const textColor = computed.getPropertyValue('--color-dark').trim() || '#302D2A'
-        const mutedColor = computed.getPropertyValue('--color-muted-text').trim() || '#635950'
-        const borderColor = computed.getPropertyValue('--color-border').trim() || '#CFC6BC'
-        const accentColor = computed.getPropertyValue('--color-accent').trim() || '#B87550'
 
         const xValues = prepared.points.map((pt) => pt.x)
         const yValues = prepared.points.map((pt) => pt.y)
@@ -86,8 +114,8 @@ export default function TemperatureChart({
             type: 'scatter',
             mode: 'lines+markers',
             name: axes.yTitle,
-            line: { color: accentColor, width: 2 },
-            marker: { color: accentColor, size: 6 },
+            line: { color: themeColors.accent, width: 2 },
+            marker: { color: themeColors.accent, size: 6 },
             hovertemplate: `${axes.xTitle}: %{x:.3~g}<br>${axes.yTitle}: %{y:.2f}<extra></extra>`,
           },
         ]
@@ -117,18 +145,18 @@ export default function TemperatureChart({
           margin: { l: 56, r: 20, t: 16, b: 48 },
           paper_bgcolor: 'transparent',
           plot_bgcolor: 'transparent',
-          font: { color: textColor, size: 12 },
+          font: { color: themeColors.text, size: 12 },
           xaxis: {
-            title: { text: axes.xTitle, font: { color: mutedColor, size: 12 } },
-            gridcolor: borderColor,
-            zerolinecolor: borderColor,
-            tickfont: { color: mutedColor },
+            title: { text: axes.xTitle, font: { color: themeColors.muted, size: 12 } },
+            gridcolor: themeColors.border,
+            zerolinecolor: themeColors.border,
+            tickfont: { color: themeColors.muted },
           },
           yaxis: {
-            title: { text: axes.yTitle, font: { color: mutedColor, size: 12 } },
-            gridcolor: borderColor,
-            zerolinecolor: borderColor,
-            tickfont: { color: mutedColor },
+            title: { text: axes.yTitle, font: { color: themeColors.muted, size: 12 } },
+            gridcolor: themeColors.border,
+            zerolinecolor: themeColors.border,
+            tickfont: { color: themeColors.muted },
           },
           shapes: hasActiveTime
             ? [
@@ -158,14 +186,20 @@ export default function TemperatureChart({
         await Plotly.react(container, traces, layout, plotConfig)
         if (cancelled) return
 
-        resizeObserver = new ResizeObserver(() => {
-          if (plotRef.current && plotlyModuleRef.current) {
-            plotlyModuleRef.current.Plots.resize(plotRef.current)
-          }
-        })
-        resizeObserver.observe(container)
+        lastPlotContainerRef.current = container
+        lastPlotSignatureRef.current = signature
+
+        if (!resizeObserverRef.current) {
+          resizeObserverRef.current = new ResizeObserver(() => {
+            if (plotRef.current && plotlyModuleRef.current) {
+              plotlyModuleRef.current.Plots.resize(plotRef.current)
+            }
+          })
+          resizeObserverRef.current.observe(container)
+        }
       } catch (err) {
         if (!cancelled) {
+          lastPlotSignatureRef.current = null
           setPlotError(err?.message || 'Unable to render temperature chart.')
         }
       }
@@ -175,16 +209,20 @@ export default function TemperatureChart({
 
     return () => {
       cancelled = true
-      if (resizeObserver) resizeObserver.disconnect()
     }
   }, [prepared, axes, viewState, plotError, activePoint, activeTimeS])
 
   useEffect(() => {
-    const container = plotRef.current
     return () => {
-      if (container && plotlyModuleRef.current) {
-        plotlyModuleRef.current.purge(container)
+      if (resizeObserverRef.current) {
+        resizeObserverRef.current.disconnect()
+        resizeObserverRef.current = null
       }
+      if (lastPlotContainerRef.current && plotlyModuleRef.current) {
+        plotlyModuleRef.current.purge(lastPlotContainerRef.current)
+      }
+      lastPlotContainerRef.current = null
+      lastPlotSignatureRef.current = null
     }
   }, [])
 
