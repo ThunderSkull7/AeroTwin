@@ -35,6 +35,8 @@ class NpzInteriorCollocationSamplerTests(unittest.TestCase):
             metadata_json=np.array(json.dumps({
                 "schema_version": "1.0",
                 "valid_triangles_used": 4716,
+                "mesh_asset": "data/meshes/turbine_blade.stl",
+                "mesh_sha256": "B6196C07D064D0CAAE107F3A10A25EF86EAB5824EC5D18512441941924543459",
             })),
         )
 
