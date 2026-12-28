@@ -7,10 +7,26 @@ import unittest
 from backend.app.inference.inverse_adapter import (
     InverseAdapterUnavailable,
     InversePINNAdapter,
+    build_inverse_adapter,
 )
 
 
 class InversePINNAdapterTests(unittest.TestCase):
+    def test_factory_keeps_inverse_disabled_by_default(self):
+        adapter = build_inverse_adapter(
+            enabled=False,
+            collocation_path="data/collocation/sample_collocation.npz",
+        )
+        self.assertIsNone(adapter)
+
+    def test_factory_fails_closed_when_trainer_source_is_missing(self):
+        adapter = build_inverse_adapter(
+            enabled=True,
+            collocation_path="data/collocation/sample_collocation.npz",
+        )
+        # pinn.inverse is not yet present on the sairam integration branch.
+        self.assertIsNone(adapter)
+
     def test_status_requires_trainer_and_geometry_sampler(self):
         adapter = InversePINNAdapter(
             trainer=lambda *args, **kwargs: {},
