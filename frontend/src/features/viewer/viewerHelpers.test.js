@@ -5,6 +5,8 @@ import {
   computeColorScaleBounds,
   deduplicateMeshVertices,
   expandUniqueTemperatures,
+  findClosestPointOnMesh,
+  formatSurfaceDistanceMm,
   toSceneProbePosition,
 } from './viewerHelpers.js'
 
@@ -129,4 +131,55 @@ test('expandUniqueTemperatures maps unique predictions back to full unindexed ve
 
   const expanded = expandUniqueTemperatures(uniqueTemps, vertexToUniqueIndex)
   assert.deepEqual(expanded, [350.5, 720.25, 350.5, 980.0, 720.25])
+})
+
+test('findClosestPointOnMesh matches exact vertices, face interiors, and perpendicular off-surface projections', () => {
+  // Single right triangle lying on plane z = 0.01 m, plus a second triangle along x
+  const triangles = new Float32Array([
+    0.0, 0.0, 0.01,
+    0.02, 0.0, 0.01,
+    0.0, 0.02, 0.01,
+    0.02, 0.0, 0.01,
+    0.02, 0.02, 0.01,
+    0.0, 0.02, 0.01,
+  ])
+
+  // 1) Exact vertex stored in the Float32Array buffer
+  const exactVertex = { x: triangles[3], y: triangles[4], z: triangles[5] }
+  const vertexHit = findClosestPointOnMesh(exactVertex, triangles)
+  assert.equal(vertexHit.distanceMm, 0)
+  assert.equal(vertexHit.isOnSurface, true)
+  assert.deepEqual(vertexHit.point, exactVertex)
+
+  // 2) Interior point on a triangle face
+  const interiorHit = findClosestPointOnMesh({ x: 0.005, y: 0.005, z: 0.01 }, triangles)
+  assert.ok(interiorHit.distanceMm < 1e-6)
+  assert.equal(interiorHit.isOnSurface, true)
+  assert.ok(Math.abs(interiorHit.point.x - 0.005) < 1e-7)
+  assert.ok(Math.abs(interiorHit.point.y - 0.005) < 1e-7)
+  assert.ok(Math.abs(interiorHit.point.z - 0.01) < 1e-7)
+
+  // 3) Off-surface point 2.40 mm above the face (perpendicular projection onto z = 0.01)
+  const offFace = findClosestPointOnMesh({ x: 0.005, y: 0.005, z: 0.0124 }, triangles)
+  assert.equal(offFace.isOnSurface, false)
+  assert.ok(Math.abs(offFace.distanceMm - 2.4) < 1e-4)
+  assert.ok(Math.abs(offFace.point.x - 0.005) < 1e-7)
+  assert.ok(Math.abs(offFace.point.y - 0.005) < 1e-7)
+  assert.ok(Math.abs(offFace.point.z - 0.01) < 1e-7)
+  assert.equal(formatSurfaceDistanceMm(offFace.distanceMm), '2.40 mm')
+
+  // 4) Edge projection beyond triangle boundary
+  const offEdge = findClosestPointOnMesh({ x: -0.003, y: 0.01, z: 0.014 }, triangles)
+  assert.equal(offEdge.isOnSurface, false)
+  assert.ok(Math.abs(offEdge.distanceMm - 5.0) < 1e-4)
+  assert.ok(Math.abs(offEdge.point.x - 0.0) < 1e-7)
+  assert.ok(Math.abs(offEdge.point.y - 0.01) < 1e-7)
+  assert.ok(Math.abs(offEdge.point.z - 0.01) < 1e-7)
+
+  // Guards invalid / empty inputs
+  assert.equal(findClosestPointOnMesh(null, triangles), null)
+  assert.equal(findClosestPointOnMesh({ x: NaN, y: 0, z: 0 }, triangles), null)
+  assert.equal(findClosestPointOnMesh({ x: 0, y: 0, z: 0 }, new Float32Array(6)), null)
+  assert.equal(formatSurfaceDistanceMm(0), '0.00 mm')
+  assert.equal(formatSurfaceDistanceMm(NaN), '—')
 })

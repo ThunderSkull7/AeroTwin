@@ -30,6 +30,10 @@ import {
   getLegendDisplayState,
 } from '../features/viewer/temperatureMapping.js'
 import {
+  findClosestPointOnMesh,
+  formatSurfaceDistanceMm,
+} from '../features/viewer/viewerHelpers.js'
+import {
   buildRunSavePayload,
   fetchHealth,
   getApiBaseUrl,
@@ -96,6 +100,10 @@ function formatCoordSummary(coord) {
   return `${coord.x}, ${coord.y}, ${coord.z}`
 }
 
+function roundCoord6(value) {
+  return Math.round(value * 1e6) / 1e6 || 0
+}
+
 export default function App() {
   const [input, setInput] = useState(INITIAL_INPUT)
   const [health, setHealth] = useState(null)
@@ -146,6 +154,26 @@ export default function App() {
   const [saveMessage, setSaveMessage] = useState('')
   const [mappingKey, setMappingKey] = useState(0)
   const [label, setLabel] = useState('AeroTwin Simulation')
+  const [meshPositions, setMeshPositions] = useState(null)
+  const [snapToSurface, setSnapToSurface] = useState(true)
+  const [snapNotice, setSnapNotice] = useState('')
+  const [pickedPreviewPoint, setPickedPreviewPoint] = useState(null)
+
+  const inputSurfaceCheck = useMemo(() => {
+    if (!meshPositions) return null
+    const x = Number(input.x)
+    const y = Number(input.y)
+    const z = Number(input.z)
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) {
+      return null
+    }
+    return findClosestPointOnMesh({ x, y, z }, meshPositions)
+  }, [meshPositions, input.x, input.y, input.z])
+
+  const resultSurfaceCheck = useMemo(() => {
+    if (!meshPositions || !activePointResult?.coordinates) return null
+    return findClosestPointOnMesh(activePointResult.coordinates, meshPositions)
+  }, [meshPositions, activePointResult])
 
   const legendState = getLegendDisplayState(viewerTemperatureRange)
   const modelInfoVersions = getModelInfoVersions(health, prediction)
@@ -228,11 +256,48 @@ export default function App() {
     return () => clearInterval(interval)
   }, [checkBackend, loadHistory])
 
+  const handleSelectBladePoint = useCallback((point) => {
+    if (!point) return
+    const next = {
+      x: roundCoord6(point.x),
+      y: roundCoord6(point.y),
+      z: roundCoord6(point.z),
+    }
+    setInput((previous) => ({
+      ...previous,
+      x: String(next.x),
+      y: String(next.y),
+      z: String(next.z),
+    }))
+    setPickedPreviewPoint(next)
+    setSnapNotice(`Picked surface point (${next.x}, ${next.y}, ${next.z})`)
+  }, [])
+
   function updateInput(event) {
+    setSnapNotice('')
     setInput((previous) => ({
       ...previous,
       [event.target.name]: event.target.value,
     }))
+  }
+
+  function handleSnapInputToSurface() {
+    if (!inputSurfaceCheck || inputSurfaceCheck.isOnSurface) return
+    const snapped = {
+      x: roundCoord6(inputSurfaceCheck.point.x),
+      y: roundCoord6(inputSurfaceCheck.point.y),
+      z: roundCoord6(inputSurfaceCheck.point.z),
+    }
+    setInput((previous) => ({
+      ...previous,
+      x: String(snapped.x),
+      y: String(snapped.y),
+      z: String(snapped.z),
+    }))
+    setPickedPreviewPoint(snapped)
+    setSnapNotice(
+      `Snapped ${formatSurfaceDistanceMm(inputSurfaceCheck.distanceMm)} to nearest blade surface`,
+    )
   }
 
   async function fetchTimeSweepForPoint({ x, y, z }) {
@@ -258,44 +323,25 @@ export default function App() {
     }
   }
 
-  async function runPrediction(event) {
-    event.preventDefault()
+  async function executePrediction(targetCoordinates, targetLabel, snappedNote = '') {
     sweepSeqRef.current.next()
     setLoading(true)
     setSweepLoading(false)
     setError('')
     setSweepError('')
     setSaveMessage('')
+    setSnapNotice(snappedNote)
     setPrediction(null)
     setSweepPrediction(null)
     setActivePointResult(null)
     setActiveRunId(null)
-
-    const coordinates = {
-      x: Number(input.x),
-      y: Number(input.y),
-      z: Number(input.z),
-      t: Number(input.t),
-    }
-
-    if (Object.values(coordinates).some((value) => !Number.isFinite(value))) {
-      setError('Enter valid numeric values for every coordinate.')
-      setLoading(false)
-      return
-    }
-
-    const timeCheck = validateSimulationTime(coordinates.t)
-    if (!timeCheck.valid) {
-      setError(timeCheck.error)
-      setLoading(false)
-      return
-    }
+    setPickedPreviewPoint(null)
 
     const startedAt = performance.now()
 
     try {
       const singleData = await requestPrediction({
-        coordinates: [coordinates],
+        coordinates: [targetCoordinates],
         allowMock: false,
       })
 
@@ -309,27 +355,27 @@ export default function App() {
       setPrediction(singleData)
       setActivePointResult({
         runId: null,
-        label: label.trim() || 'AeroTwin Simulation',
-        coordinates,
+        label: (targetLabel || '').trim() || 'AeroTwin Simulation',
+        coordinates: targetCoordinates,
         temperatureK: firstTemp,
         durationMs: duration,
       })
       setMappingKey((previous) => previous + 1)
 
-      const syncedTime = snapTimeToPlaybackStep(coordinates.t)
+      const syncedTime = snapTimeToPlaybackStep(targetCoordinates.t)
       if (syncedTime !== playbackTime) {
         setPlaybackTime(syncedTime)
       }
 
       fetchTimeSweepForPoint({
-        x: coordinates.x,
-        y: coordinates.y,
-        z: coordinates.z,
+        x: targetCoordinates.x,
+        y: targetCoordinates.y,
+        z: targetCoordinates.z,
       })
 
       const runPayload = buildRunSavePayload({
-        label,
-        coordinates,
+        label: targetLabel,
+        coordinates: targetCoordinates,
         prediction: singleData,
         health,
         durationMs: duration,
@@ -372,10 +418,82 @@ export default function App() {
     }
   }
 
+  async function runPrediction(event) {
+    event.preventDefault()
+
+    const rawCoordinates = {
+      x: Number(input.x),
+      y: Number(input.y),
+      z: Number(input.z),
+      t: Number(input.t),
+    }
+
+    if (Object.values(rawCoordinates).some((value) => !Number.isFinite(value))) {
+      setError('Enter valid numeric values for every coordinate.')
+      return
+    }
+
+    const timeCheck = validateSimulationTime(rawCoordinates.t)
+    if (!timeCheck.valid) {
+      setError(timeCheck.error)
+      return
+    }
+
+    let targetCoordinates = rawCoordinates
+    let snappedNote = ''
+
+    if (snapToSurface && meshPositions) {
+      const check = findClosestPointOnMesh(rawCoordinates, meshPositions)
+      if (check && !check.isOnSurface) {
+        targetCoordinates = {
+          x: roundCoord6(check.point.x),
+          y: roundCoord6(check.point.y),
+          z: roundCoord6(check.point.z),
+          t: rawCoordinates.t,
+        }
+        setInput({
+          x: String(targetCoordinates.x),
+          y: String(targetCoordinates.y),
+          z: String(targetCoordinates.z),
+          t: String(targetCoordinates.t),
+        })
+        snappedNote = `Snapped ${formatSurfaceDistanceMm(check.distanceMm)} to nearest blade surface`
+      }
+    }
+
+    await executePrediction(targetCoordinates, label, snappedNote)
+  }
+
+  async function handleSnapAndRerunResult() {
+    if (!resultSurfaceCheck || resultSurfaceCheck.isOnSurface || !activePointResult?.coordinates) {
+      return
+    }
+    if (!health) {
+      setError('Connect the backend before re-running on the blade surface.')
+      return
+    }
+    const nextCoords = {
+      x: roundCoord6(resultSurfaceCheck.point.x),
+      y: roundCoord6(resultSurfaceCheck.point.y),
+      z: roundCoord6(resultSurfaceCheck.point.z),
+      t: Number(activePointResult.coordinates.t),
+    }
+    setInput({
+      x: String(nextCoords.x),
+      y: String(nextCoords.y),
+      z: String(nextCoords.z),
+      t: String(nextCoords.t),
+    })
+    const note = `Snapped ${formatSurfaceDistanceMm(resultSurfaceCheck.distanceMm)} to nearest blade surface`
+    await executePrediction(nextCoords, activePointResult.label || label, note)
+  }
+
   async function openRun(runId) {
     setError('')
     setSweepError('')
     setSaveMessage('')
+    setSnapNotice('')
+    setPickedPreviewPoint(null)
 
     try {
       const response = await fetch(`${API_URL}/api/v1/runs/${runId}`)
@@ -527,7 +645,9 @@ export default function App() {
             dataSource={playbackSource}
             mockHeatmapMessage={mockHeatmapState?.reason || ''}
             colorScaleMode={colorScaleMode}
-            probePoint={activePointResult?.coordinates || null}
+            probePoint={pickedPreviewPoint || activePointResult?.coordinates || null}
+            onMeshLoaded={setMeshPositions}
+            onSelectBladePoint={handleSelectBladePoint}
             onTemperatureRangeChange={setViewerTemperatureRange}
             onPlaybackStateChange={setPlaybackViewer}
           />
@@ -708,6 +828,32 @@ export default function App() {
                   ))}
                 </div>
 
+                <div className="surface-controls">
+                  <label className="surface-toggle">
+                    <input
+                      type="checkbox"
+                      checked={snapToSurface}
+                      onChange={(event) => setSnapToSurface(event.target.checked)}
+                    />
+                    <span>Snap to blade surface</span>
+                  </label>
+
+                  {inputSurfaceCheck && !inputSurfaceCheck.isOnSurface && (
+                    <div className="surface-warning" role="status">
+                      <span>
+                        Off blade · {formatSurfaceDistanceMm(inputSurfaceCheck.distanceMm)} from surface
+                      </span>
+                      <button
+                        type="button"
+                        className="surface-link-btn"
+                        onClick={handleSnapInputToSurface}
+                      >
+                        Snap to surface
+                      </button>
+                    </div>
+                  )}
+                </div>
+
                 <button
                   type="submit"
                   className="btn-primary"
@@ -716,6 +862,12 @@ export default function App() {
                   {loading ? 'Running...' : 'Run Prediction'}
                 </button>
               </form>
+
+              {snapNotice && (
+                <p role="status" className="surface-notice">
+                  {snapNotice}
+                </p>
+              )}
 
               {error && (
                 <p role="alert" className="feedback-error">
@@ -753,6 +905,22 @@ export default function App() {
                       <span className="eyebrow">RESULT</span>
                       <h3>Temperature Prediction</h3>
                     </div>
+
+                    {resultSurfaceCheck && !resultSurfaceCheck.isOnSurface && (
+                      <div className="result-surface-flag">
+                        <span className="tag warning">
+                          Off blade ({formatSurfaceDistanceMm(resultSurfaceCheck.distanceMm)})
+                        </span>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          onClick={handleSnapAndRerunResult}
+                          disabled={loading || !health}
+                        >
+                          Snap &amp; Re-run on blade
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   <div className="temperature">

@@ -106,6 +106,8 @@ export default function ThreeViewport({
   mockHeatmapMessage = '',
   colorScaleMode = 'auto',
   probePoint = null,
+  onMeshLoaded,
+  onSelectBladePoint,
   onTemperatureRangeChange,
   onPlaybackStateChange,
 }) {
@@ -126,6 +128,8 @@ export default function ThreeViewport({
   const bladeDiagonalRef = useRef(null)
   const probeGroupRef = useRef(null)
   const colorScaleModeRef = useRef(colorScaleMode)
+  const onMeshLoadedRef = useRef(onMeshLoaded)
+  const onSelectBladePointRef = useRef(onSelectBladePoint)
   const onTemperatureRangeChangeRef = useRef(onTemperatureRangeChange)
   const onPlaybackStateChangeRef = useRef(onPlaybackStateChange)
 
@@ -138,6 +142,14 @@ export default function ThreeViewport({
   useEffect(() => {
     colorScaleModeRef.current = colorScaleMode
   }, [colorScaleMode])
+
+  useEffect(() => {
+    onMeshLoadedRef.current = onMeshLoaded
+  }, [onMeshLoaded])
+
+  useEffect(() => {
+    onSelectBladePointRef.current = onSelectBladePoint
+  }, [onSelectBladePoint])
 
   useEffect(() => {
     onTemperatureRangeChangeRef.current = onTemperatureRangeChange
@@ -169,7 +181,7 @@ export default function ThreeViewport({
     applyVertexColors(geometry, material, lastPred, colorScaleMode)
   }, [colorScaleMode])
 
-  // Sync 3D probe marker with active Point Inference coordinate
+  // Sync depth-accurate two-layer 3D probe marker with active coordinate
   useEffect(() => {
     const scene = sceneRef.current
     disposeProbeGroup(scene, probeGroupRef)
@@ -180,37 +192,62 @@ export default function ThreeViewport({
     if (!pos) return undefined
 
     const diagonal = bladeDiagonalRef.current || 0.08
-    const coreRadius = diagonal * 0.018
+    const coreRadius = diagonal * 0.014
 
     const group = new THREE.Group()
     group.name = 'point-inference-probe'
     group.position.set(pos[0], pos[1], pos[2])
 
-    // Crisp copper outer outline visible from every angle, including interior points
+    // Primary surface-locked marker (depthTest: true so orbiting never floats in front)
     const outlineGeo = new THREE.SphereGeometry(coreRadius * 1.32, 20, 20)
     const outlineMat = new THREE.MeshBasicMaterial({
       color: 0xb87550,
       side: THREE.BackSide,
-      depthTest: false,
-      transparent: true,
-      opacity: 0.98,
+      depthTest: true,
+      depthWrite: true,
     })
     const outlineMesh = new THREE.Mesh(outlineGeo, outlineMat)
-    outlineMesh.renderOrder = 9
+    outlineMesh.renderOrder = 2
 
-    // Warm ivory core dot (no neon glow)
     const coreGeo = new THREE.SphereGeometry(coreRadius, 20, 20)
     const coreMat = new THREE.MeshBasicMaterial({
       color: 0xfffdf9,
-      depthTest: false,
-      transparent: true,
-      opacity: 0.96,
+      depthTest: true,
+      depthWrite: true,
     })
     const coreMesh = new THREE.Mesh(coreGeo, coreMat)
-    coreMesh.renderOrder = 10
+    coreMesh.renderOrder = 2
+
+    // Occluded ghost indicator: draws ONLY when behind the blade mesh (GreaterDepth)
+    const ghostOutlineGeo = new THREE.SphereGeometry(coreRadius * 1.25, 16, 16)
+    const ghostOutlineMat = new THREE.MeshBasicMaterial({
+      color: 0xb87550,
+      side: THREE.BackSide,
+      depthTest: true,
+      depthFunc: THREE.GreaterDepth,
+      depthWrite: false,
+      transparent: true,
+      opacity: 0.22,
+    })
+    const ghostOutlineMesh = new THREE.Mesh(ghostOutlineGeo, ghostOutlineMat)
+    ghostOutlineMesh.renderOrder = 3
+
+    const ghostCoreGeo = new THREE.SphereGeometry(coreRadius * 0.92, 16, 16)
+    const ghostCoreMat = new THREE.MeshBasicMaterial({
+      color: 0xfffdf9,
+      depthTest: true,
+      depthFunc: THREE.GreaterDepth,
+      depthWrite: false,
+      transparent: true,
+      opacity: 0.28,
+    })
+    const ghostCoreMesh = new THREE.Mesh(ghostCoreGeo, ghostCoreMat)
+    ghostCoreMesh.renderOrder = 3
 
     group.add(outlineMesh)
     group.add(coreMesh)
+    group.add(ghostOutlineMesh)
+    group.add(ghostCoreMesh)
     scene.add(group)
     probeGroupRef.current = group
 
@@ -250,6 +287,59 @@ export default function ThreeViewport({
     controls.dampingFactor = 0.08
     controlsRef.current = controls
 
+    const raycaster = new THREE.Raycaster()
+    const pointerNdc = new THREE.Vector2()
+    let pointerDown = null
+
+    const handlePointerDown = (event) => {
+      if (event.button !== 0) return
+      pointerDown = {
+        x: event.clientX,
+        y: event.clientY,
+        pointerId: event.pointerId,
+      }
+    }
+
+    const handlePointerUp = (event) => {
+      if (!pointerDown || event.pointerId !== pointerDown.pointerId) return
+      const movePx = Math.hypot(
+        event.clientX - pointerDown.x,
+        event.clientY - pointerDown.y,
+      )
+      pointerDown = null
+      if (movePx >= 5) return
+
+      const mesh = meshRef.current
+      const center = meshCenterRef.current
+      if (!mesh || !center || !onSelectBladePointRef.current) return
+
+      const rect = renderer.domElement.getBoundingClientRect()
+      if (!rect.width || !rect.height) return
+
+      pointerNdc.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
+      pointerNdc.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
+
+      raycaster.setFromCamera(pointerNdc, camera)
+      const hits = raycaster.intersectObject(mesh, false)
+      if (!hits.length) return
+
+      const hit = hits[0].point
+      const round6 = (val) => Math.round(val * 1e6) / 1e6 || 0
+      onSelectBladePointRef.current({
+        x: round6(hit.x + center.x),
+        y: round6(hit.y + center.y),
+        z: round6(hit.z + center.z),
+      })
+    }
+
+    const handlePointerCancel = () => {
+      pointerDown = null
+    }
+
+    renderer.domElement.addEventListener('pointerdown', handlePointerDown)
+    renderer.domElement.addEventListener('pointerup', handlePointerUp)
+    renderer.domElement.addEventListener('pointercancel', handlePointerCancel)
+
     const resizeObserver = new ResizeObserver(() => {
       const w = container.clientWidth
       const h = container.clientHeight
@@ -272,6 +362,9 @@ export default function ThreeViewport({
     return () => {
       cancelAnimationFrame(animationFrame)
       resizeObserver.disconnect()
+      renderer.domElement.removeEventListener('pointerdown', handlePointerDown)
+      renderer.domElement.removeEventListener('pointerup', handlePointerUp)
+      renderer.domElement.removeEventListener('pointercancel', handlePointerCancel)
       controls.dispose()
       disposeProbeGroup(scene, probeGroupRef)
 
@@ -420,6 +513,7 @@ export default function ThreeViewport({
         }
 
         setHasMesh(true)
+        onMeshLoadedRef.current?.(position.array)
         setMeshVersion((prev) => prev + 1)
       } catch (error) {
         if (disposed) return
@@ -434,6 +528,7 @@ export default function ThreeViewport({
         geometryRef.current = null
         materialRef.current = null
         meshDataRef.current = null
+        onMeshLoadedRef.current?.(null)
         setHasMesh(false)
         setStatus('error')
         const detail = error.message || 'Failed to load turbine blade STL geometry.'
@@ -463,6 +558,7 @@ export default function ThreeViewport({
       meshCenterRef.current = null
       bladeDiagonalRef.current = null
       defaultViewRef.current = null
+      onMeshLoadedRef.current?.(null)
     }
   }, [meshUrl])
 
@@ -687,6 +783,12 @@ export default function ThreeViewport({
           </div>
         )}
       </div>
+
+      {hasMesh && (
+        <span className="three-viewport-hint" aria-hidden="true">
+          Click blade to pick point
+        </span>
+      )}
     </div>
   )
 }
