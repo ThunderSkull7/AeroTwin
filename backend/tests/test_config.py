@@ -116,6 +116,22 @@ class ConfigLoadingTests(unittest.TestCase):
                         environ={"AEROTWIN_INVERSE_COLLOCATION_COUNT": value},
                     )
 
+    def test_parses_inverse_worker_timeout(self) -> None:
+        settings = load_settings(
+            env_file=Path("nonexistent.env"),
+            environ={"AEROTWIN_INVERSE_WORKER_TIMEOUT_SECONDS": "45"},
+        )
+        self.assertEqual(settings.inverse_worker_timeout_seconds, 45)
+
+    def test_rejects_invalid_inverse_worker_timeout(self) -> None:
+        for value in ("abc", "0", "3601"):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    load_settings(
+                        env_file=Path("nonexistent.env"),
+                        environ={"AEROTWIN_INVERSE_WORKER_TIMEOUT_SECONDS": value},
+                    )
+
     def test_rejects_invalid_model_device_or_mock_flag(self) -> None:
         with self.assertRaises(ValueError):
             load_settings(
