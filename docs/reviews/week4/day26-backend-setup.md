@@ -20,7 +20,9 @@ Branch: `sairam`
   currently declared in `backend/requirements.txt`; it must be installed
   separately using the official selector for the target hardware.
 - Documented the actual inverse API limitation: routes and persistence
-  exist, but execution waits for Shafi's agreed adapter interface.
+  exist, but the authoritative `pinn/inverse.py` trainer is not present on
+  `sairam`. Inverse execution remains disabled by default and returns
+  HTTP 503 when the adapter cannot be built.
 
 ## Verification and limitations
 
@@ -45,3 +47,8 @@ Branch: `sairam`
 7. Confirm SQLite run logging creates the expected local database.
 8. Record the exact environment and results without committing local
    databases, secrets, or model artifacts.
+
+
+## 2026-12-28 status refresh
+
+The setup guide now also documents `AEROTWIN_MAX_REQUEST_BODY_BYTES` (8 MiB default, 1 KiB–32 MiB range) and the HTTP 413 `REQUEST_BODY_TOO_LARGE` response. The guide remains source-reviewed only; clean-machine startup and live API checks have not been performed.
