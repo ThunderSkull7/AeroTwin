@@ -60,7 +60,7 @@ Production execution must remain disabled until all are supplied:
 - a decision on field-network initialization (fresh weights vs approved
   pretrained weights).
 
-The adapter does not fabricate BC/IC inputs. The current `sairam` branch has the model and loss modules but does not contain `pinn/inverse.py`. A compatible trainer file is present on `main` (blob `8b0c810b0a2f2a68a0e403987eca3883cf916318`) and its callable/result shape statically matches the adapter. It has not been copied or cherry-picked into `sairam`, pending owner confirmation and scientific approval. The current factory therefore fails closed on `sairam` and leaves `inverse_model_adapter=None`. The collocation sampler itself is implemented against the committed validated NPZ bundle.
+The adapter does not fabricate BC/IC inputs. The authoritative trainer source from `main` (blob `8b0c810b0a2f2a68a0e403987eca3883cf916318`) has now been integrated unchanged at `pinn/inverse.py` on `sairam`. Its imports resolve to the existing `pinn.model` and `pinn.training.losses` modules, and its callable/result shape statically matches the backend adapter. No trainer implementation logic was edited. This removes the missing-module blocker, but does not resolve scientific approval or establish runtime compatibility. Inverse remains disabled by default; do not enable it until the loss-scaling and BC/IC decisions below are approved and runtime validation is completed. The collocation sampler is implemented against the committed validated NPZ bundle.
 
 ## Tests
 
@@ -81,4 +81,4 @@ AEROTWIN_INVERSE_COLLOCATION_PATH=data/collocation/sample_collocation.npz
 AEROTWIN_INVERSE_COLLOCATION_COUNT=1024
 ```
 
-Only set `AEROTWIN_INVERSE_ENABLED=true` after the trainer has been selectively integrated into `sairam`, the scientific owner has approved dimensionless loss scaling/weights and BC/IC treatment, and runtime validation has been completed. Enabling it on the current `sairam` head still results in an unavailable adapter because `pinn.inverse` is not present on that branch.
+Only set `AEROTWIN_INVERSE_ENABLED=true` after the scientific owner has approved dimensionless loss scaling/weights and BC/IC treatment, and runtime validation has been completed. The trainer source is now present on `sairam`; however, integration readiness is not equivalent to scientific or runtime approval.
