@@ -1,9 +1,9 @@
 """Adapter boundary for the optional inverse thermal-conductivity PINN.
 
-This module deliberately does not invent a blade-domain collocation sampler or
-import the training implementation at module import time. Both are injected
-by the integration composition root once the scientific domain contract and
-authoritative trainer source are approved.
+This module imports the trainer lazily when inverse execution is explicitly
+enabled. It uses the committed geometry-validated collocation bundle and fails
+closed when either dependency is unavailable. Scientific/runtime approval is
+still required before enabling the feature in a deployment.
 """
 from __future__ import annotations
 
