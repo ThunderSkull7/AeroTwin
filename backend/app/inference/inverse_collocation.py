@@ -21,7 +21,8 @@ class NpzInteriorCollocationSampler:
             raise ValueError("Collocation count must be a positive integer.")
         self.count = count
         self.seed = seed
-        path = Path(bundle_path)
+        path = Path(bundle_path).resolve()
+        self.bundle_path = str(path)
         if not path.is_file():
             raise CollocationBundleError(f"Collocation bundle not found: {path}")
 
