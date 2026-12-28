@@ -44,6 +44,65 @@ class InversePINNAdapterTests(unittest.TestCase):
         self.assertNotIn("history", result)
         self.assertEqual(result["epochs_completed"], 25)
 
+    def test_estimate_converts_physical_observations_and_calls_injected_trainer(self):
+        try:
+            import torch
+        except ImportError:
+            self.skipTest("PyTorch is not installed in this test environment")
+
+        captured = {}
+
+        def sampler(observations, *, device):
+            captured["sampler_device"] = device
+            return [[-0.03, 0.015, 0.01, 2.5]]
+
+        def trainer(sensor_coords, sensor_temps, collocation_coords, **kwargs):
+            captured["sensor_coords"] = sensor_coords.detach().cpu()
+            captured["sensor_temps"] = sensor_temps.detach().cpu()
+            captured["collocation_coords"] = collocation_coords.detach().cpu()
+            captured["kwargs"] = kwargs
+            return {
+                "recovered_parameters": {
+                    "thermal_conductivity": 11.4,
+                    "thermal_diffusivity": 3.199865268830786e-6,
+                },
+                "metrics": {
+                    "sensor_mse": 0.2,
+                    "pde_residual_mse": 0.01,
+                    "bc_error": None,
+                    "ic_error": None,
+                },
+                "elapsed_ms": 5.0,
+                "history": [{"step": 3}],
+                "model": object(),
+            }
+
+        adapter = InversePINNAdapter(
+            trainer=trainer,
+            collocation_sampler=sampler,
+            device="cpu",
+        )
+        result = adapter.estimate(
+            [{
+                "sensor_id": "sensor_001",
+                "x": -0.03,
+                "y": 0.015,
+                "z": 0.01,
+                "t": 2.5,
+                "sensor_temperature": 850.0,
+            }],
+            {"initial_k": 20.0, "epochs": 3},
+        )
+
+        self.assertEqual(captured["sampler_device"], "cpu")
+        self.assertEqual(captured["sensor_coords"].shape, (1, 4))
+        self.assertEqual(captured["sensor_temps"].shape, (1,))
+        self.assertEqual(captured["collocation_coords"].shape, (1, 4))
+        self.assertEqual(captured["kwargs"]["coords_are_normalized"], False)
+        self.assertEqual(captured["kwargs"]["epochs"], 3)
+        self.assertEqual(result["recovered_parameters"]["thermal_conductivity"], 11.4)
+        self.assertNotIn("model", result)
+
     def test_public_result_rejects_non_finite_metrics(self):
         raw = {
             "recovered_parameters": {
