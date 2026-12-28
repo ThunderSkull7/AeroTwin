@@ -1,0 +1,181 @@
+"""Adapter boundary for the optional inverse thermal-conductivity PINN.
+
+This module deliberately does not invent a blade-domain collocation sampler or
+import the training implementation at module import time. Both are injected
+by the integration composition root once the scientific domain contract and
+authoritative trainer source are approved.
+"""
+from __future__ import annotations
+
+import math
+from collections.abc import Callable, Sequence
+from typing import Any, Protocol
+
+
+class InverseAdapterUnavailable(RuntimeError):
+    """Raised when the trainer or approved collocation source is unavailable."""
+
+
+class CollocationSampler(Protocol):
+    def __call__(
+        self, observations: Sequence[dict[str, Any]], *, device: str
+    ) -> Sequence[Sequence[float]]:
+        """Return physical (x, y, z, t) points inside the approved blade domain."""
+
+
+class InverseTrainer(Protocol):
+    def __call__(self, sensor_coords: Any, sensor_temps_k: Any,
+                 collocation_coords: Any, **kwargs: Any) -> dict[str, Any]: ...
+
+
+class InversePINNAdapter:
+    """Convert validated observations to tensors and invoke an injected trainer.
+
+    Coordinates passed to the trainer remain in physical units; the trainer
+    must normalize them using its own approved coordinate transform.
+    """
+
+    is_mock = False
+
+    def __init__(
+        self,
+        *,
+        trainer: InverseTrainer | None,
+        collocation_sampler: CollocationSampler | None,
+        device: str = "cpu",
+    ) -> None:
+        if device not in {"cpu", "cuda"}:
+            raise ValueError("Inverse PINN device must be 'cpu' or 'cuda'.")
+        self.trainer = trainer
+        self.collocation_sampler = collocation_sampler
+        self.device = device
+
+    def status(self) -> dict[str, Any]:
+        ready = self.trainer is not None and self.collocation_sampler is not None
+        return {
+            "ready": ready,
+            "mode": "real" if ready else "unavailable",
+            "device": self.device,
+            "reason": None if ready else (
+                "An approved inverse trainer and geometry-aware collocation "
+                "sampler must both be configured."
+            ),
+        }
+
+    def estimate(
+        self,
+        observations: Sequence[dict[str, Any]],
+        config: dict[str, Any],
+    ) -> dict[str, Any]:
+        if self.trainer is None or self.collocation_sampler is None:
+            raise InverseAdapterUnavailable(
+                "Inverse trainer or approved collocation sampler is unavailable."
+            )
+
+        try:
+            import torch
+        except ImportError as exc:
+            raise InverseAdapterUnavailable(
+                "PyTorch is required for inverse PINN execution."
+            ) from exc
+
+        sensor_rows = [
+            [item["x"], item["y"], item["z"], item["t"]]
+            for item in observations
+        ]
+        sensor_temperatures = [item["sensor_temperature"] for item in observations]
+        collocation_rows = self.collocation_sampler(observations, device=self.device)
+
+        if not collocation_rows:
+            raise ValueError("The collocation sampler returned no points.")
+
+        sensor_coords = torch.tensor(sensor_rows, dtype=torch.float32, device=self.device)
+        sensor_temps = torch.tensor(sensor_temperatures, dtype=torch.float32, device=self.device)
+        collocation_coords = torch.tensor(
+            collocation_rows, dtype=torch.float32, device=self.device
+        )
+
+        if (
+            collocation_coords.ndim != 2
+            or collocation_coords.shape[1] != 4
+            or not torch.isfinite(collocation_coords).all().item()
+        ):
+            raise ValueError(
+                "Collocation sampler must return finite physical (x, y, z, t) rows."
+            )
+
+        raw = self.trainer(
+            sensor_coords,
+            sensor_temps,
+            collocation_coords,
+            initial_k_w_mk=config["initial_k"],
+            epochs=config["epochs"],
+            coords_are_normalized=False,
+        )
+        return self._public_result(raw)
+
+    @staticmethod
+    def _finite_number(value: Any, field: str, *, allow_none: bool = False) -> float | None:
+        if value is None and allow_none:
+            return None
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(f"Trainer result '{field}' must be a finite number.")
+        number = float(value)
+        if not math.isfinite(number):
+            raise ValueError(f"Trainer result '{field}' must be finite.")
+        return number
+
+    @classmethod
+    def _public_result(cls, raw: Any) -> dict[str, Any]:
+        if not isinstance(raw, dict):
+            raise ValueError("Inverse trainer must return a dictionary.")
+
+        recovered = raw.get("recovered_parameters")
+        metrics = raw.get("metrics")
+        if not isinstance(recovered, dict) or not isinstance(metrics, dict):
+            raise ValueError("Inverse trainer result is missing parameter or metric objects.")
+
+        k_value = cls._finite_number(
+            recovered.get("thermal_conductivity"), "thermal_conductivity"
+        )
+        alpha_value = cls._finite_number(
+            recovered.get("thermal_diffusivity"), "thermal_diffusivity"
+        )
+        if not 5.0 < k_value < 40.0:
+            raise ValueError("Recovered thermal conductivity is outside (5.0, 40.0).")
+
+        public_metrics = {
+            name: cls._finite_number(metrics.get(name), name, allow_none=name in {"bc_error", "ic_error"})
+            for name in ("sensor_mse", "pde_residual_mse", "bc_error", "ic_error")
+        }
+        if public_metrics["sensor_mse"] < 0 or public_metrics["pde_residual_mse"] < 0:
+            raise ValueError("Inverse PINN MSE metrics cannot be negative.")
+
+        elapsed_ms = cls._finite_number(raw.get("elapsed_ms"), "elapsed_ms")
+        if elapsed_ms < 0:
+            raise ValueError("Trainer elapsed_ms cannot be negative.")
+
+        epochs_completed = raw.get("history")
+        if not isinstance(epochs_completed, list) or not epochs_completed:
+            raise ValueError("Inverse trainer must return non-empty training history.")
+        last = epochs_completed[-1]
+        step = last.get("step") if isinstance(last, dict) else None
+        if isinstance(step, bool) or not isinstance(step, int) or step < 1:
+            raise ValueError("Inverse trainer history must end with a positive step.")
+
+        # Intentionally omit raw['model'] and raw['history']; they are not API data.
+        return {
+            "recovered_parameters": {
+                "thermal_conductivity": k_value,
+                "thermal_diffusivity": alpha_value,
+            },
+            "fixed_parameters": {
+                "density": 8190.0,
+                "specific_heat": 435.0,
+            },
+            "metrics": public_metrics,
+            "epochs_completed": step,
+            "execution_time_ms": elapsed_ms,
+            "convergence_status": "completed",
+            "model_mode": "real",
+        }
