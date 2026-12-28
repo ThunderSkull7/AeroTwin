@@ -12,10 +12,14 @@ The backend accepts an adapter on `app.state.inverse_model_adapter` with:
 - `estimate(observations, config) -> JSON-compatible dict`
 
 The concrete `InversePINNAdapter` is in
-`backend/app/inference/inverse_adapter.py`. It requires an injected trainer
-callable and injected geometry-aware collocation sampler. It intentionally
-does not supply a default random sampler or import the training module at
-backend startup.
+`backend/app/inference/inverse_adapter.py`. Its trainer is loaded through an
+explicit opt-in factory (`AEROTWIN_INVERSE_ENABLED=true`) and its collocation
+sampler reads `data/collocation/sample_collocation.npz` through
+`backend/app/inference/inverse_collocation.py`. The sampler uses only the
+mesh-derived physical `X_int` points, validates the bundle schema, blade bounds,
+time window, valid-face count and exact source mesh SHA-256, then selects a
+reproducible subset (default 1,024 points; configurable 1–4,096). It does not
+invent points outside the validated blade volume.
 
 The adapter:
 1. Converts validated physical sensor coordinates and Kelvin observations
@@ -57,9 +61,12 @@ Production execution must remain disabled until all are supplied:
 - a decision on field-network initialization (fresh weights vs approved
   pretrained weights).
 
-The adapter does not fabricate these inputs. The current app factory leaves
-`inverse_model_adapter=None` until the integration composition root can
-provide both trainer and sampler.
+The adapter does not fabricate BC/IC inputs. The current `sairam` branch has
+the model and loss modules but does not yet contain `pinn/inverse.py`; therefore
+the opt-in factory fails closed and leaves `inverse_model_adapter=None` until
+the authoritative inverse trainer is merged into the integration checkout.
+The collocation sampler itself is now implemented against the committed
+validated NPZ bundle.
 
 ## Tests
 
@@ -68,3 +75,20 @@ provide both trainer and sampler.
 - Adapter tests cover readiness, unavailable execution, safe public result
   shaping, non-finite metrics, and conductivity bounds.
 - These tests are committed but have not been executed in this environment.
+
+
+## Runtime configuration
+
+Defaults keep inverse execution disabled:
+
+```dotenv
+AEROTWIN_INVERSE_ENABLED=false
+AEROTWIN_INVERSE_COLLOCATION_PATH=data/collocation/sample_collocation.npz
+AEROTWIN_INVERSE_COLLOCATION_COUNT=1024
+```
+
+Only set `AEROTWIN_INVERSE_ENABLED=true` after the authoritative trainer is
+present and scientific review has approved the trainer's physical residual
+scaling and sensor/PDE-only loss configuration. At present, enabling it on
+`sairam` still results in an unavailable adapter because `pinn.inverse` is
+not present on that branch.
