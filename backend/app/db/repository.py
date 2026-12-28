@@ -25,6 +25,7 @@ class RunRepository:
         predictions: list[dict[str, Any]],
         model: dict[str, Any],
         duration_ms: float,
+        tenant_id: str = "local",
     ) -> dict[str, Any]:
         """Save one completed or failed simulation run."""
 
@@ -32,6 +33,8 @@ class RunRepository:
             cursor = connection.execute(
                 """
                 INSERT INTO simulation_runs (
+                    tenant_id,
+                    tenant_id,
                     label,
                     status,
                     coordinates_json,
@@ -39,11 +42,12 @@ class RunRepository:
                     model_json,
                     duration_ms
                 )
-                VALUES (?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     label,
                     status,
+                    tenant_id,
                     json.dumps(coordinates, allow_nan=False),
                     json.dumps(predictions, allow_nan=False),
                     json.dumps(model, allow_nan=False),
@@ -53,14 +57,14 @@ class RunRepository:
 
             run_id = cursor.lastrowid
 
-        result = self.get_run(int(run_id))
+        result = self.get_run(int(run_id), tenant_id=tenant_id)
 
         if result is None:
             raise RuntimeError("Saved simulation run could not be retrieved.")
 
         return result
 
-    def get_run(self, run_id: int) -> dict[str, Any] | None:
+    def get_run(self, run_id: int, tenant_id: str = "local") -> dict[str, Any] | None:
         """Retrieve one simulation run by ID."""
 
         with self.database.connect() as connection:
@@ -68,14 +72,14 @@ class RunRepository:
                 """
                 SELECT *
                 FROM simulation_runs
-                WHERE id = ?
+                WHERE id = ? AND tenant_id = ?
                 """,
-                (run_id,),
+                (run_id, tenant_id),
             ).fetchone()
 
         return self._serialize(row) if row else None
 
-    def list_runs(self, limit: int = 50) -> list[dict[str, Any]]:
+    def list_runs(self, limit: int = 50, tenant_id: str = "local") -> list[dict[str, Any]]:
         """Return recent simulation runs."""
 
         with self.database.connect() as connection:
@@ -83,10 +87,11 @@ class RunRepository:
                 """
                 SELECT *
                 FROM simulation_runs
+                WHERE tenant_id = ?
                 ORDER BY id DESC
                 LIMIT ?
                 """,
-                (limit,),
+                (tenant_id, limit),
             ).fetchall()
 
         return [self._serialize(row) for row in rows]
