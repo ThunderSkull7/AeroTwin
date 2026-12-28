@@ -27,15 +27,9 @@ Integration branch: `sairam`
 
 ## Trainer source discovery
 
-The actual `pinn/inverse.py` file is present on `shahab`, not `shafi` and
-not `sairam`. The `shafi` branch does not contain that path at the time of
-this audit. The trainer imports `pinn.model` and
-`pinn.training.losses`, both of which are present on `sairam`.
+The `pinn/inverse.py` file is now present on `main` (blob `8b0c810b0a2f2a68a0e403987eca3883cf916318`) and was previously observed on `shahab`; it is not present on `sairam`. The trainer imports `pinn.model` and `pinn.training.losses`, both of which are present on `sairam`. Static signature and result-shape inspection indicates that the trainer is compatible with the current adapter call boundary.
 
-The backend does not copy or modify the training implementation. The runtime
-factory attempts to import `pinn.inverse.train_inverse_pinn` only when
-explicitly enabled. Since the module is absent on `sairam`, the factory
-currently returns no adapter. Do not enable production inverse execution yet.
+The backend has not copied, cherry-picked, or modified the training implementation. The runtime factory attempts to import `pinn.inverse.train_inverse_pinn` only when explicitly enabled. Since the module is absent on `sairam`, the factory currently returns no adapter. Do not enable production inverse execution yet.
 
 ## Scientific and runtime limitations
 
@@ -70,3 +64,12 @@ recovery or end-to-end inverse API success is claimed.
 5. Run the four canonical sensor datasets and compare recovered k to
    11.4 W/(m·K), reporting separate metrics and relative error.
 6. Add bounded background execution if training duration requires it.
+
+
+## 2026-12-28 cross-branch update
+
+A static comparison of `main` and `sairam` confirms that the trainer now exists on `main`, alongside the Week 3 surrogate validation reports and a richer collocation NPZ schema. The complete `main` merge is intentionally not performed because the 16-commit gap includes substantial frontend changes. A selective backend integration can be prepared after model-owner confirmation; the trainer source itself must remain unmodified.
+
+The Week 3 cross-setup recovery matrix is explicitly based on a pure-NumPy sinusoidal surrogate, not this PyTorch trainer. It cannot be used as evidence that the PyTorch trainer recovers conductivity accurately. The PyTorch trainer's unit-weight sum of sensor MSE (K²) and physical PDE residual MSE ((K/s)²) remains dimensionally unresolved. The backend currently passes no BC/IC tensors even though the trainer supports them and the main-branch NPZ schema defines BC/IC coordinate arrays. No target temperatures or boundary physics are assumed by the backend.
+
+See `docs/reviews/week4/backend-main-integration-audit-2026-12-28.md` for the full selective integration audit.
