@@ -84,6 +84,9 @@ class Settings:
     model_path: str | None = None
     allow_mock_fallback: bool = True
     model_device: str = "cpu"
+    inverse_enabled: bool = False
+    inverse_collocation_path: str = "data/collocation/sample_collocation.npz"
+    inverse_collocation_count: int = 1024
 
 
 def load_settings(
@@ -128,6 +131,26 @@ def load_settings(
         "AEROTWIN_ALLOW_MOCK_FALLBACK",
     )
     model_device = get_value("AEROTWIN_DEVICE", "cpu").strip().lower()
+    inverse_enabled = _parse_bool(
+        get_value("AEROTWIN_INVERSE_ENABLED", "false"),
+        "AEROTWIN_INVERSE_ENABLED",
+    )
+    inverse_collocation_path = get_value(
+        "AEROTWIN_INVERSE_COLLOCATION_PATH",
+        "data/collocation/sample_collocation.npz",
+    ).strip()
+    if not inverse_collocation_path:
+        raise ValueError("AEROTWIN_INVERSE_COLLOCATION_PATH must not be empty.")
+    try:
+        inverse_collocation_count = int(
+            get_value("AEROTWIN_INVERSE_COLLOCATION_COUNT", "1024").strip()
+        )
+    except ValueError as exc:
+        raise ValueError("AEROTWIN_INVERSE_COLLOCATION_COUNT must be an integer.") from exc
+    if not 1 <= inverse_collocation_count <= 4096:
+        raise ValueError(
+            "AEROTWIN_INVERSE_COLLOCATION_COUNT must be between 1 and 4096."
+        )
     if model_device not in VALID_MODEL_DEVICES:
         raise ValueError(
             f"AEROTWIN_DEVICE must be one of {sorted(VALID_MODEL_DEVICES)}, got {model_device!r}."
@@ -142,4 +165,7 @@ def load_settings(
         model_path=model_path,
         allow_mock_fallback=allow_mock_fallback,
         model_device=model_device,
+        inverse_enabled=inverse_enabled,
+        inverse_collocation_path=inverse_collocation_path,
+        inverse_collocation_count=inverse_collocation_count,
     )
