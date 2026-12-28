@@ -28,7 +28,8 @@ $env:AEROTWIN_MODEL_PATH = "pinn/models/aerotwin_physical_benchmark.pth"
 $env:AEROTWIN_ALLOW_MOCK_FALLBACK = "false"
 python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
 ```
-- Detailed backend setup, configuration, startup, database, API, and troubleshooting: [docs/backend-setup.md](docs/backend-setup.md)\n- Verified API contract (working draft): [docs/api-contract-v1.md](docs/api-contract-v1.md)
+- Detailed backend setup, configuration, startup, database, API, and troubleshooting: [docs/backend-setup.md](docs/backend-setup.md)
+- Verified API contract (working draft): [docs/api-contract-v1.md](docs/api-contract-v1.md)
 - Run history DB (`backend/data/aerotwin.db`) is created automatically and gitignored.
 
 ### 3. Frontend (React + Vite + Three.js + Plotly)
