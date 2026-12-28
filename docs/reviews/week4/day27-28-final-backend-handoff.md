@@ -13,7 +13,7 @@ Frontend source and Shafi's training implementation were not modified.
 ## Backend review completed
 
 - Inspected application composition, route registration, configuration parsing, model-manager lifecycle, prediction route, SQLite initialization, inverse API validation, inverse job repository, inverse adapter, collocation sampler, CI workflow, environment example, setup guide, and API contracts.
-- Confirmed the inverse trainer implementation `pinn/inverse.py` exists on `shahab` but is not present on `sairam`. The backend therefore keeps inverse execution opt-in and returns MODEL_UNAVAILABLE when the adapter cannot be built.
+- Confirmed a compatible `pinn/inverse.py` trainer is present on `main` (and was previously observed on `shahab`) but is not present on `sairam`. Static signature/result inspection shows compatibility with the current adapter boundary; scientific loss scaling and BC/IC policy remain unresolved. The backend therefore keeps inverse execution opt-in and returns MODEL_UNAVAILABLE when the adapter cannot be built.
 - Confirmed the inverse trainer currently returns conductivity and diffusivity separately, with diffusivity computed from the same fixed density and heat-capacity constants. The adapter now verifies their numerical consistency before persisting a public result.
 - Added inverse request guardrails: at most 10,000 sensor observations and 5,000 epochs.
 - Updated inverse API documentation to reflect strict-interior conductivity initialization (5.0, 40.0), the epoch and observation caps, and the actual execution-failure code.
@@ -37,7 +37,7 @@ No new profiling was run during this review.
 
 ## Known blockers and limitations
 
-1. **Inverse trainer branch integration:** `pinn/inverse.py` is not on `sairam`. The backend does not copy or alter the model-owner implementation.
+1. **Inverse trainer branch integration:** `pinn/inverse.py` is present on `main` but not on `sairam`. Selective integration is pending model-owner confirmation; no trainer source was copied or altered.
 2. **Scientific loss contract:** the trainer combines sensor MSE in K² with PDE residual MSE in (K/s)² using unit weights. The scientific owner must approve a dimensionally justified normalization/weighting strategy.
 3. **Boundary and initial conditions:** the trainer supports optional BC/IC tensors, but the backend adapter currently supplies only sensor and PDE collocation points. No BC/IC data contract is invented here.
 4. **Model initialization:** the trainer creates a fresh field model unless a model is injected. The backend does not silently substitute the forward checkpoint or alter training ownership.
@@ -48,10 +48,11 @@ No new profiling was run during this review.
 
 ## Branch state at handoff refresh
 
-- `sairam` head before this documentation refresh: `7d78820c3624c2f8c2ff5ffffec6f58370830007`.
+- `sairam` head before the current integration-audit documentation commits: `29d455708187904527bef560bfff7f4f46deaff4`.
 - `main` currently points to `fee532e1c2bb669d99822c0db69ea52dc92d9666`.
-- The current GitHub comparison reports `sairam` as diverged: 105 commits ahead and 16 behind `main`. The merge base is `11112d3181f07e53b66e195b32eea128c4157568`.
-- No merge, rebase, force update, or PR was performed. Review the 16 newer `main` commits with the team before integration.
+- The current GitHub comparison before this audit's documentation commits reported `sairam` as diverged: 108 commits ahead and 16 behind `main`. The merge base is `11112d3181f07e53b66e195b32eea128c4157568`.
+- A selective static audit of the 16 commits behind `main` is recorded in `docs/reviews/week4/backend-main-integration-audit-2026-12-28.md`. It identifies the inverse trainer on `main`, but also substantial frontend changes and unresolved scientific gates.
+- No merge, rebase, force update, or PR was performed. `main` remains untouched.
 
 ## Release posture
 
@@ -64,7 +65,7 @@ No new profiling was run during this review.
 
 ## Recommended handoff sequence
 
-1. Model owner confirms the authoritative `pinn/inverse.py` revision and merge target.
+1. Model owner confirms the authoritative `pinn/inverse.py` revision on `main` and approves selective integration of that file without modifying its source.
 2. Scientific owner approves PDE residual scaling and whether BC/IC observations are mandatory.
 3. Backend owner integrates the approved trainer contract on `sairam`, without modifying trainer source.
 4. Add bounded asynchronous job execution, timeout/cancellation, authentication, rate limiting, deployment-level request limits, and data retention controls before exposing inverse execution beyond a trusted local demo.
