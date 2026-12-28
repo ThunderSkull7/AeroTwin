@@ -134,7 +134,7 @@ The result contract should preserve separate model-produced metrics:
 - ic_error
 - reference_error (only when ground truth is available)
 
-The backend must not invent metric values or combine them into a single score. Thermal diffusivity is derived as k / (8190.0 * 435.0) unless the model returns a validated value consistent with that calculation.
+The backend must not invent metric values or combine them into a single score. Optimization terms follow the dimensionless scaling in `docs/mathematics/inverse_conductivity_formulation.md` §2.3; raw metrics retain physical units. Thermal diffusivity is derived as k / (8190.0 * 435.0) unless the model returns a validated value consistent with that calculation.
 
 ## 7. Ownership and next integration work
 
