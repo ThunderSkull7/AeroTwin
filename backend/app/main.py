@@ -68,6 +68,82 @@ async def _unhandled_exception_handler(request: Request, exc: Exception) -> JSON
     )
 
 
+
+
+class RequestBodyLimitMiddleware:
+    """Reject oversized HTTP request bodies before the application parses them."""
+
+    def __init__(self, app, max_bytes: int) -> None:
+        self.app = app
+        self.max_bytes = max_bytes
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        declared = next(
+            (value.decode("latin-1") for name, value in scope.get("headers", [])
+             if name.lower() == b"content-length"),
+            None,
+        )
+        if declared is not None:
+            try:
+                length = int(declared)
+            except ValueError:
+                await self._reject(send)
+                return
+            if length < 0 or length > self.max_bytes:
+                await self._reject(send)
+                return
+
+        chunks = []
+        total = 0
+        while True:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            if message["type"] != "http.request":
+                continue
+            chunk = message.get("body", b"")
+            total += len(chunk)
+            if total > self.max_bytes:
+                await self._reject(send)
+                return
+            chunks.append(chunk)
+            if not message.get("more_body", False):
+                break
+
+        body = b"".join(chunks)
+        delivered = False
+
+        async def replay_body():
+            nonlocal delivered
+            if not delivered:
+                delivered = True
+                return {"type": "http.request", "body": body, "more_body": False}
+            return {"type": "http.disconnect"}
+
+        await self.app(scope, replay_body, send)
+
+    async def _reject(self, send) -> None:
+        body = json.dumps({
+            "error": {
+                "code": "REQUEST_BODY_TOO_LARGE",
+                "message": "Request body exceeds the configured byte limit.",
+                "details": [{"max_bytes": self.max_bytes}],
+            }
+        }).encode("utf-8")
+        await send({
+            "type": "http.response.start",
+            "status": 413,
+            "headers": [
+                (b"content-type", b"application/json"),
+                (b"content-length", str(len(body)).encode("ascii")),
+            ],
+        })
+        await send({"type": "http.response.body", "body": body})
+
 def create_app(
     settings: Settings | None = None,
     model_manager: ModelManager | None = None,
@@ -96,7 +172,8 @@ def create_app(
             allow_origins=list(resolved_settings.cors_allow_origins),
             allow_methods=["GET", "POST", "OPTIONS"],
             allow_headers=["*"],
-        )
+        ),
+        Middleware(RequestBodyLimitMiddleware, max_bytes=resolved_settings.max_request_body_bytes),
     ]
 
     routes = [
