@@ -82,3 +82,22 @@ A successful run must meet numerical acceptance thresholds approved by the scien
 ## Release gate
 
 Inverse execution must remain disabled (`AEROTWIN_INVERSE_ENABLED=false`) until all six items have closure evidence. A successful CI run alone is insufficient. The production guard has a dedicated test in `backend/tests/test_production_guard.py`; its GitHub Actions result must be checked before treating it as verified. The inverse trainer/API has not been runtime-smoke-tested, and no frozen benchmark has been executed.
+
+
+## 28 December follow-up — supervised worker isolation
+
+Implemented on `sairam`: the concrete real inverse adapter now runs in a
+spawned child process, with a parent-enforced configurable wall-clock deadline
+(default 300 seconds; 1–3,600 seconds). The parent terminates and escalates to
+kill a timed-out worker and persists a failed timeout state. The worker rebuilds
+the adapter from the validated collocation bundle path/count/device; injected
+lightweight test adapters retain their existing execution path.
+
+This closes the specific limitation that a thread-pool timeout cannot stop a
+running PyTorch fit. It does **not** provide a durable queue, background
+submission, cross-replica lock, worker heartbeat/recovery, retries, cancellation
+or tenant quotas. SQLite and the process-local semaphore are not distributed
+coordination. Runtime verification of spawn behavior, hard termination,
+PyTorch/CUDA cleanup and end-to-end API behavior remains pending. Inverse
+remains disabled by default and the production security/scientific owner gates
+listed above remain open.
