@@ -36,6 +36,8 @@ class NpzInteriorCollocationSampler:
                 bbox_max = np.asarray(bundle["bbox_max"], dtype=np.float64)
                 time_bounds = np.asarray(bundle["time_bounds"], dtype=np.float64)
                 metadata = json.loads(str(bundle["metadata_json"].item()))
+                if not isinstance(metadata, dict):
+                    raise ValueError("metadata_json must decode to a JSON object.")
         except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
             raise CollocationBundleError(f"Invalid collocation bundle: {exc}") from exc
 
