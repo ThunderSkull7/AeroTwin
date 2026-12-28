@@ -89,6 +89,10 @@ class Settings:
     inverse_collocation_count: int = 1024
     inverse_worker_timeout_seconds: int = 300
     max_request_body_bytes: int = 8 * 1024 * 1024
+    oidc_issuer: str | None = None
+    oidc_audience: str | None = None
+    oidc_jwks_url: str | None = None
+    oidc_tenant_claim: str = "tenant_id"
 
 
 def load_settings(
@@ -189,4 +193,8 @@ def load_settings(
         inverse_collocation_count=inverse_collocation_count,
         inverse_worker_timeout_seconds=inverse_worker_timeout_seconds,
         max_request_body_bytes=max_request_body_bytes,
+        oidc_issuer=get_value("AEROTWIN_OIDC_ISSUER", "").strip() or None,
+        oidc_audience=get_value("AEROTWIN_OIDC_AUDIENCE", "").strip() or None,
+        oidc_jwks_url=get_value("AEROTWIN_OIDC_JWKS_URL", "").strip() or None,
+        oidc_tenant_claim=get_value("AEROTWIN_OIDC_TENANT_CLAIM", "tenant_id").strip() or "tenant_id",
     )
