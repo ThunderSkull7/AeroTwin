@@ -79,8 +79,9 @@ async def submit_inverse(request: Request) -> JSONResponse:
     }
 
     try:
-        job = repository.create_job(request_record)
-        running = repository.update_job(job["job_id"], status="running")
+        tenant_id = request.scope.get("state", {}).get("tenant_id", "local")
+        job = repository.create_job(request_record, tenant_id=tenant_id)
+        running = repository.update_job(job["job_id"], status="running", tenant_id=tenant_id)
         if running is None:
             raise RuntimeError("Created inverse job disappeared before execution.")
 
@@ -117,6 +118,7 @@ async def submit_inverse(request: Request) -> JSONResponse:
             job["job_id"],
             status="completed",
             result=result,
+            tenant_id=tenant_id,
         )
         if completed is None:
             raise RuntimeError("Inverse job disappeared after execution.")
@@ -128,6 +130,7 @@ async def submit_inverse(request: Request) -> JSONResponse:
                     job["job_id"],
                     status="failed",
                     error={"code": "INVERSE_EXECUTION_TIMEOUT", "message": str(exc)},
+                    tenant_id=tenant_id,
                 )
             except Exception:
                 logger.exception("Could not persist timed-out inverse job state.")
@@ -139,6 +142,7 @@ async def submit_inverse(request: Request) -> JSONResponse:
                     job["job_id"],
                     status="failed",
                     error={"code": "INVERSE_BUSY", "message": str(exc)},
+                    tenant_id=tenant_id,
                 )
             except Exception:
                 logger.exception("Could not persist rejected inverse job state.")
@@ -154,6 +158,7 @@ async def submit_inverse(request: Request) -> JSONResponse:
                         "code": "INVERSE_EXECUTION_FAILED",
                         "message": "Inverse PINN execution failed. Check backend logs.",
                     },
+                    tenant_id=tenant_id,
                 )
             except Exception:
                 logger.exception("Could not persist failed inverse job state.")
@@ -179,7 +184,8 @@ async def get_inverse_job(request: Request) -> JSONResponse:
     """Retrieve the persisted state and result of an inverse-estimation job."""
     job_id = request.path_params["job_id"]
     repository: InverseJobRepository = request.app.state.inverse_job_repository
-    job = repository.get_job(job_id)
+    tenant_id = request.scope.get("state", {}).get("tenant_id", "local")
+    job = repository.get_job(job_id, tenant_id=tenant_id)
 
     if job is None:
         return _error(404, "NOT_FOUND", "Inverse job not found.")
@@ -199,5 +205,5 @@ async def list_inverse_jobs(request: Request) -> JSONResponse:
         return _error(400, "BAD_REQUEST", "Limit must be between 1 and 100.")
 
     repository: InverseJobRepository = request.app.state.inverse_job_repository
-    jobs = repository.list_jobs(limit=limit)
+    jobs = repository.list_jobs(limit=limit, tenant_id=request.scope.get("state", {}).get("tenant_id", "local"))
     return JSONResponse({"status": "success", "count": len(jobs), "jobs": jobs})
