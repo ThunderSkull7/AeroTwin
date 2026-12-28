@@ -25,7 +25,7 @@ class InverseJobRepository:
         self.database = database
         self.database.initialize()
 
-    def create_job(self, request: dict[str, Any]) -> dict[str, Any]:
+    def create_job(self, request: dict[str, Any], tenant_id: str = "local") -> dict[str, Any]:
         """Persist a new queued job and return its public representation."""
         if not isinstance(request, dict):
             raise ValueError("request must be a dictionary.")
@@ -36,13 +36,13 @@ class InverseJobRepository:
         with self.database.connect() as connection:
             connection.execute(
                 """
-                INSERT INTO inverse_jobs (job_id, status, request_json)
-                VALUES (?, 'queued', ?)
+                INSERT INTO inverse_jobs (job_id, tenant_id, status, request_json)
+                VALUES (?, ?, 'queued', ?)
                 """,
-                (job_id, request_json),
+                (job_id, tenant_id, request_json),
             )
 
-        job = self.get_job(job_id)
+        job = self.get_job(job_id, tenant_id=tenant_id)
         if job is None:
             raise RuntimeError("Created inverse job could not be retrieved.")
         return job
@@ -54,6 +54,7 @@ class InverseJobRepository:
         status: str,
         result: dict[str, Any] | None = None,
         error: dict[str, Any] | None = None,
+        tenant_id: str = "local",
     ) -> dict[str, Any] | None:
         """Update a job using the defined one-way lifecycle transitions."""
         if not isinstance(status, str) or status not in INVERSE_JOB_STATUSES:
@@ -85,8 +86,8 @@ class InverseJobRepository:
             # observe the same prior state and overwrite one another.
             connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
-                "SELECT status FROM inverse_jobs WHERE job_id = ?",
-                (job_id,),
+                "SELECT status FROM inverse_jobs WHERE job_id = ? AND tenant_id = ?",
+                (job_id, tenant_id),
             ).fetchone()
             if row is None:
                 return None
@@ -103,23 +104,23 @@ class InverseJobRepository:
                 UPDATE inverse_jobs
                 SET status = ?, result_json = ?, error_json = ?,
                     updated_at = CURRENT_TIMESTAMP
-                WHERE job_id = ?
+                WHERE job_id = ? AND tenant_id = ?
                 """,
-                (status, result_json, error_json, job_id),
+                (status, result_json, error_json, job_id, tenant_id),
             )
 
-        return self.get_job(job_id)
+        return self.get_job(job_id, tenant_id=tenant_id)
 
-    def get_job(self, job_id: str) -> dict[str, Any] | None:
+    def get_job(self, job_id: str, tenant_id: str = "local") -> dict[str, Any] | None:
         """Retrieve one inverse job by its identifier."""
         with self.database.connect() as connection:
             row = connection.execute(
-                "SELECT * FROM inverse_jobs WHERE job_id = ?",
-                (job_id,),
+                "SELECT * FROM inverse_jobs WHERE job_id = ? AND tenant_id = ?",
+                (job_id, tenant_id),
             ).fetchone()
         return self._serialize(row) if row else None
 
-    def list_jobs(self, limit: int = 50) -> list[dict[str, Any]]:
+    def list_jobs(self, limit: int = 50, tenant_id: str = "local") -> list[dict[str, Any]]:
         """List newest inverse jobs, with a defensive limit check."""
         if (
             isinstance(limit, bool)
@@ -132,10 +133,11 @@ class InverseJobRepository:
             rows = connection.execute(
                 """
                 SELECT * FROM inverse_jobs
+                WHERE tenant_id = ?
                 ORDER BY created_at DESC, rowid DESC
                 LIMIT ?
                 """,
-                (limit,),
+                (tenant_id, limit),
             ).fetchall()
         return [self._serialize(row) for row in rows]
 
