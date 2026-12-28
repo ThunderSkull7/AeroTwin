@@ -82,3 +82,8 @@ AEROTWIN_INVERSE_COLLOCATION_COUNT=1024
 ```
 
 Only set `AEROTWIN_INVERSE_ENABLED=true` after the scientific owner has approved dimensionless loss scaling/weights and BC/IC treatment, and runtime validation has been completed. The trainer source is now present on `sairam`; however, integration readiness is not equivalent to scientific or runtime approval.
+
+
+## Dimensionless optimization loss (implemented)
+
+The trainer now follows `docs/mathematics/inverse_conductivity_formulation.md` §2.3. Sensor, boundary, and initial temperature MSE terms are divided by `DELTA_T**2`. The physical PDE residual is in K/s, so its MSE is multiplied by `(DT / DELTA_T)**2`, equivalent to squaring the documented dimensionless residual `DT * r / DELTA_T`. The optimizer combines these dimensionless terms using the documented unit weights. Public/history metrics continue to report the raw sensor MSE in K² and PDE residual MSE in K²/s² so metric units are not obscured. No BC/IC targets are fabricated; those terms are omitted unless approved target arrays are supplied.
