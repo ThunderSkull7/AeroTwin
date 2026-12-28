@@ -101,6 +101,7 @@ async def create_run(request: Request) -> JSONResponse:
             predictions=predictions,
             model=model,
             duration_ms=duration_ms,
+            tenant_id=request.scope.get("state", {}).get("tenant_id", "local"),
         )
     except (TypeError, ValueError, OverflowError):
         return error_response("Simulation data must be JSON serializable.")
@@ -129,7 +130,7 @@ async def list_runs(request: Request) -> JSONResponse:
         return error_response("Limit must be between 1 and 100.")
 
     repository: RunRepository = request.app.state.run_repository
-    runs = repository.list_runs(limit=limit)
+    runs = repository.list_runs(limit=limit, tenant_id=request.scope.get("state", {}).get("tenant_id", "local"))
 
     return JSONResponse(
         {
@@ -152,7 +153,7 @@ async def get_run(request: Request) -> JSONResponse:
         return error_response("Run ID must be positive.")
 
     repository: RunRepository = request.app.state.run_repository
-    run = repository.get_run(run_id)
+    run = repository.get_run(run_id, tenant_id=request.scope.get("state", {}).get("tenant_id", "local"))
 
     if run is None:
         return error_response("Simulation run not found.", 404)
