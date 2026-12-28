@@ -17,6 +17,10 @@ class InverseAdapterUnavailable(RuntimeError):
     """Raised when the trainer or approved collocation source is unavailable."""
 
 
+class InverseAdapterBusy(RuntimeError):
+    """Raised when another inverse training operation is already running."""
+
+
 class CollocationSampler(Protocol):
     def __call__(
         self, observations: Sequence[dict[str, Any]], *, device: str
@@ -142,7 +146,13 @@ class InversePINNAdapter:
                 "Collocation sampler must return finite physical (x, y, z, t) rows."
             )
 
-        with self._training_lock:
+        # Do not accumulate an unbounded queue of expensive training calls in
+        # the ASGI worker pool. One process runs one inverse fit at a time.
+        if not self._training_lock.acquire(blocking=False):
+            raise InverseAdapterBusy(
+                "An inverse training operation is already running. Retry later."
+            )
+        try:
             raw = self.trainer(
                 sensor_coords,
                 sensor_temps,
@@ -151,6 +161,8 @@ class InversePINNAdapter:
                 epochs=config["epochs"],
                 coords_are_normalized=False,
             )
+        finally:
+            self._training_lock.release()
         return self._public_result(raw)
 
     @staticmethod
