@@ -87,3 +87,8 @@ Only set `AEROTWIN_INVERSE_ENABLED=true` after the scientific owner has approved
 ## Dimensionless optimization loss (implemented)
 
 The trainer now follows `docs/mathematics/inverse_conductivity_formulation.md` §2.3. Sensor, boundary, and initial temperature MSE terms are divided by `DELTA_T**2`. The physical PDE residual is in K/s, so its MSE is multiplied by `(DT / DELTA_T)**2`, equivalent to squaring the documented dimensionless residual `DT * r / DELTA_T`. The optimizer combines these dimensionless terms using the documented unit weights. Public/history metrics continue to report the raw sensor MSE in K² and PDE residual MSE in K²/s² so metric units are not obscured. No BC/IC targets are fabricated; those terms are omitted unless approved target arrays are supplied.
+
+
+## Concurrency and deployment security
+
+The adapter permits one active inverse fit per backend process. A concurrent submission is rejected immediately with `INVERSE_BUSY` (HTTP 429), and its persisted job is marked failed; it is not left queued. This is a process-local guard, not a distributed lock, rate limiter, or authentication mechanism. Multiple application workers/replicas can still run one fit each. Before public deployment, protect both submission and job-read routes with the project's authentication/authorization layer, add edge-level rate/body limits, and define sensor-data retention and access policy. The current job routes expose stored request observations to any caller who can reach them, so they must not be exposed publicly without access control.
