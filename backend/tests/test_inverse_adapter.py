@@ -1,0 +1,85 @@
+"""Unit tests for the inverse adapter boundary without importing PyTorch."""
+from __future__ import annotations
+
+import math
+import unittest
+
+from backend.app.inference.inverse_adapter import (
+    InverseAdapterUnavailable,
+    InversePINNAdapter,
+)
+
+
+class InversePINNAdapterTests(unittest.TestCase):
+    def test_status_requires_trainer_and_geometry_sampler(self):
+        adapter = InversePINNAdapter(
+            trainer=lambda *args, **kwargs: {},
+            collocation_sampler=None,
+        )
+        self.assertFalse(adapter.status()["ready"])
+
+    def test_unconfigured_adapter_refuses_execution(self):
+        adapter = InversePINNAdapter(trainer=None, collocation_sampler=None)
+        with self.assertRaises(InverseAdapterUnavailable):
+            adapter.estimate([], {"initial_k": 20.0, "epochs": 10})
+
+    def test_public_result_omits_live_model_and_history(self):
+        result = InversePINNAdapter._public_result({
+            "recovered_parameters": {
+                "thermal_conductivity": 11.4,
+                "thermal_diffusivity": 3.199865268830786e-6,
+            },
+            "metrics": {
+                "sensor_mse": 0.2,
+                "pde_residual_mse": 0.01,
+                "bc_error": None,
+                "ic_error": None,
+            },
+            "elapsed_ms": 12.5,
+            "history": [{"step": 25, "k_hat": 11.4}],
+            "model": object(),
+        })
+        self.assertEqual(result["recovered_parameters"]["thermal_conductivity"], 11.4)
+        self.assertNotIn("model", result)
+        self.assertNotIn("history", result)
+        self.assertEqual(result["epochs_completed"], 25)
+
+    def test_public_result_rejects_non_finite_metrics(self):
+        raw = {
+            "recovered_parameters": {
+                "thermal_conductivity": 11.4,
+                "thermal_diffusivity": 1e-6,
+            },
+            "metrics": {
+                "sensor_mse": math.nan,
+                "pde_residual_mse": 0.01,
+                "bc_error": None,
+                "ic_error": None,
+            },
+            "elapsed_ms": 1.0,
+            "history": [{"step": 1}],
+        }
+        with self.assertRaises(ValueError):
+            InversePINNAdapter._public_result(raw)
+
+    def test_public_result_rejects_conductivity_outside_trainable_bounds(self):
+        raw = {
+            "recovered_parameters": {
+                "thermal_conductivity": 40.0,
+                "thermal_diffusivity": 1e-6,
+            },
+            "metrics": {
+                "sensor_mse": 0.1,
+                "pde_residual_mse": 0.01,
+                "bc_error": None,
+                "ic_error": None,
+            },
+            "elapsed_ms": 1.0,
+            "history": [{"step": 1}],
+        }
+        with self.assertRaises(ValueError):
+            InversePINNAdapter._public_result(raw)
+
+
+if __name__ == "__main__":
+    unittest.main()
