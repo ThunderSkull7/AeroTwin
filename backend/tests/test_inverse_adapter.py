@@ -19,13 +19,18 @@ class InversePINNAdapterTests(unittest.TestCase):
         )
         self.assertIsNone(adapter)
 
-    def test_factory_fails_closed_when_trainer_source_is_missing(self):
+    def test_factory_builds_adapter_from_integrated_trainer_and_bundle(self):
+        try:
+            import torch  # noqa: F401
+        except ImportError:
+            self.skipTest("PyTorch is not installed in this test environment")
+
         adapter = build_inverse_adapter(
             enabled=True,
             collocation_path="data/collocation/sample_collocation.npz",
         )
-        # pinn.inverse is not yet present on the sairam integration branch.
-        self.assertIsNone(adapter)
+        self.assertIsNotNone(adapter)
+        self.assertTrue(adapter.status()["ready"])
 
     def test_status_requires_trainer_and_geometry_sampler(self):
         adapter = InversePINNAdapter(
