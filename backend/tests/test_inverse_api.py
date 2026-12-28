@@ -5,6 +5,9 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+
+from backend.app.inference.inverse_adapter import InversePINNAdapter
 
 from backend.app.core.config import Settings
 from backend.app.db.database import Database
@@ -105,6 +108,48 @@ class InverseApiTests(unittest.TestCase):
             job["result"]["recovered_parameters"]["thermal_conductivity"], 11.4
         )
         self.assertEqual(self.repository.get_job(job["job_id"])["status"], "completed")
+
+    def test_real_adapter_routes_through_supervised_worker_contract(self):
+        class Sampler:
+            bundle_path = "/tmp/approved-collocation.npz"
+            count = 128
+
+        adapter = InversePINNAdapter(
+            trainer=lambda *args, **kwargs: {},
+            collocation_sampler=Sampler(),
+            device="cpu",
+        )
+        self.app.state.inverse_model_adapter = adapter
+        expected = {
+            "recovered_parameters": {
+                "thermal_conductivity": 11.4,
+                "thermal_diffusivity": 3.199865268830786e-6,
+            },
+            "metrics": {
+                "sensor_mse": 0.1,
+                "pde_residual_mse": 0.01,
+                "bc_error": None,
+                "ic_error": None,
+            },
+            "epochs_completed": 10,
+            "model_mode": "real",
+        }
+        with patch(
+            "backend.app.api.inverse.run_isolated_inverse_estimate",
+            return_value=expected,
+        ) as worker:
+            response = request_asgi(
+                self.app, "POST", "/api/v1/inverse", json_body=self.payload
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["job"]["status"], "completed")
+        worker.assert_called_once()
+        args, kwargs = worker.call_args
+        self.assertEqual(kwargs["collocation_path"], Sampler.bundle_path)
+        self.assertEqual(kwargs["collocation_count"], 128)
+        self.assertEqual(kwargs["device"], "cpu")
+        self.assertEqual(kwargs["timeout_seconds"], 300)
 
     def test_adapter_failure_is_persisted_as_failed_job(self):
         class FailingAdapter:
