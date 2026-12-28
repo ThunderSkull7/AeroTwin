@@ -65,10 +65,12 @@ Each observation requires exactly these fields:
 
 Configuration fields:
 
+The request is limited to 10,000 observations and 5,000 training epochs to bound synchronous API resource use.
+
 | Field | Type | Constraint |
 |---|---|---|
-| initial_k | number | 5.0 to 40.0 W/(m·K), inclusive |
-| epochs | integer | Positive |
+| initial_k | number | Strictly greater than 5.0 and strictly less than 40.0 W/(m·K) |
+| epochs | integer | 1–5,000 inclusive |
 
 Unknown fields are rejected. Booleans are not accepted as numbers; non-finite numeric values are rejected. The accepted ranges and sensor identifier pattern match data/schemas/mock_sensor_schema.json.
 
@@ -104,7 +106,7 @@ Errors use:
 | 404 | NOT_FOUND | Requested job does not exist |
 | 422 | VALIDATION_ERROR | Request violates the inverse payload schema |
 | 503 | MODEL_UNAVAILABLE | Inverse model execution is not available |
-| 500 | INTERNAL_ERROR | Unexpected backend failure |
+| 500 | INVERSE_EXECUTION_FAILED | Inverse training or result validation failed |
 
 ## 5. Model integration boundary
 
@@ -139,4 +141,4 @@ The backend must not invent metric values or combine them into a single score. T
 - Scientific data (Samarth): canonical dataset and physical parameter confirmation.
 - Frontend (Shahab): dashboard integration after the response contract is finalized.
 
-The API foundation and route tests are present on the sairam branch. Model execution, completed/failed job orchestration, and end-to-end inference tests remain pending the actual model adapter. Do not treat the endpoint as production-ready until that integration and its tests are complete.
+The API foundation and route tests are present on the sairam branch. The adapter execution path is implemented but remains unavailable on sairam until the approved trainer source is integrated. The endpoint executes synchronously in a worker thread and does not yet provide durable background scheduling, cancellation, or a timeout policy. Do not treat the endpoint as production-ready until that integration and its tests are complete.
