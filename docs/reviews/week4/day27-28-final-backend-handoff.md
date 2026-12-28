@@ -86,3 +86,10 @@ No new profiling was run during this review.
 - `7d78820c3624c2f8c2ff5ffffec6f58370830007` — record the ASGI request-size guard and verification limitation.
 
 Final automated verification status: **not run** (owner instruction).
+
+
+## Latest inverse hardening update
+
+- The inverse trainer's optimization losses now follow the dimensionless residual scaling explicitly defined in `docs/mathematics/inverse_conductivity_formulation.md` §2.3. Raw physical-unit MSE metrics remain separately reported.
+- The adapter now rejects overlapping fits immediately; the API returns HTTP 429 `INVERSE_BUSY` and persists the rejected attempt as failed instead of allowing an unbounded per-process wait queue.
+- These are source changes only. Tests and runtime execution were not performed. The feature remains disabled by default. The concurrency guard is process-local and does not replace authentication, distributed rate limiting, timeout/cancellation, or deployment policy.
