@@ -43,8 +43,11 @@ python -m scripts.perf.stress_prediction_api --device cpu --batch-size 20000 --c
 - The user previously ran two successful sequential CPU latency profiles.
 - The concurrent harness and its unit tests are committed, but have not yet
   been executed on the local checkpoint-equipped machine.
-- GitHub Actions was triggered for the latest push; at the time this note
-  was written, the run was pending and no job result was available.
+- GitHub Actions run #58 for commit `7d78820` was still pending when the
+  2026-12-28 handoff review refreshed this note; no job result is claimed.
+- The owner has instructed that automated tests are not to be run during
+  this continuation. CI status is observed only; it is not treated as a
+  substitute for local integration verification.
 - No concurrency, RSS, GPU-memory, network-latency, or peak-process-memory
   result is claimed.
 - The existing `ModelManager` lock is unchanged. Do not relax it based on
@@ -60,3 +63,8 @@ python -m scripts.perf.stress_prediction_api --device cpu --batch-size 20000 --c
   available; frontend source is outside this backend change.
 - Record Shafi/Shahab integration blockers rather than guessing their
   contracts.
+
+
+## 2026-12-28 status refresh
+
+The ASGI request-body cap has since been added on `sairam` (8 MiB default; configurable from 1 KiB to 32 MiB). The stress harness itself still has not been executed on the checkpoint-equipped machine. Concurrency, memory, and frontend integration remain outstanding; no results are inferred from the sequential profiling data.
