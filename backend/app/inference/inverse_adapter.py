@@ -42,6 +42,9 @@ def build_inverse_adapter(
         return None
     try:
         from pinn.inverse import train_inverse_pinn
+        import torch
+        if device == "cuda" and not torch.cuda.is_available():
+            raise RuntimeError("CUDA was requested but is not available.")
         from backend.app.inference.inverse_collocation import (
             NpzInteriorCollocationSampler,
         )
