@@ -49,6 +49,7 @@ Copy-Item .env.example .env
 | BACKEND_HOST | localhost | Uvicorn bind host |
 | BACKEND_PORT | 8000 | Port, 1–65535 |
 | LOG_LEVEL | INFO | CRITICAL, ERROR, WARNING, INFO, DEBUG |
+| AEROTWIN_MAX_REQUEST_BODY_BYTES | 8388608 | Maximum HTTP request body size; 1 KiB–32 MiB |
 | CORS_ALLOW_ORIGINS | http://localhost:5173,http://127.0.0.1:5173 | Comma-separated browser origins |
 | AEROTWIN_MODEL_PATH | unset | Checkpoint path, e.g. pinn/models/aerotwin_physical_benchmark.pth |
 | AEROTWIN_ALLOW_MOCK_FALLBACK | true | Whether mock fallback is permitted |
@@ -59,7 +60,7 @@ Copy-Item .env.example .env
 | AEROTWIN_DB_PATH | backend/data/aerotwin.db | Optional SQLite path; read by database layer |
 | VITE_API_BASE_URL | http://localhost:8000 | Frontend variable, not backend setting |
 
-Inverse request guardrails: at most 10,000 sensor observations and 5,000 training epochs. Training remains synchronous from the client's perspective; do not expose the inverse endpoint publicly until a bounded job queue, authentication/rate limiting, and execution timeout policy are added.
+HTTP request bodies are capped at 8 MiB by default before JSON parsing. Configure `AEROTWIN_MAX_REQUEST_BODY_BYTES` between 1 KiB and 32 MiB. Requests exceeding the cap receive HTTP 413 with `REQUEST_BODY_TOO_LARGE`. This is an application-level safety limit, not a substitute for reverse-proxy limits. Inverse request guardrails: at most 10,000 sensor observations and 5,000 training epochs. Training remains synchronous from the client's perspective; do not expose the inverse endpoint publicly until a bounded job queue, authentication/rate limiting, and execution timeout policy are added.
 
 Process environment variables take precedence over .env values. Never commit .env or secrets.
 
