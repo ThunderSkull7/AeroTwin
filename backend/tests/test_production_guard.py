@@ -43,6 +43,24 @@ class ProductionDataAccessGuardTests(unittest.TestCase):
                 )
                 self.assertEqual(response.headers.get("cache-control"), "no-store")
 
+
+    def test_production_requires_bearer_token_when_oidc_is_configured(self) -> None:
+        app = create_app(
+            Settings(
+                environment="production",
+                log_level="WARNING",
+                oidc_issuer="https://identity.example.test/",
+                oidc_audience="aerotwin-api",
+                oidc_jwks_url="https://identity.example.test/.well-known/jwks.json",
+                oidc_tenant_claim="tenant_id",
+            ),
+            database=self.database,
+        )
+        response = request_asgi(app, "GET", "/api/v1/runs")
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.json()["error"]["code"], "AUTHENTICATION_REQUIRED")
+        self.assertEqual(response.headers.get("cache-control"), "no-store")
+
     def test_health_and_prediction_routes_are_not_blocked_by_data_guard(self) -> None:
         response = request_asgi(self.app, "GET", "/health")
         self.assertNotEqual(response.status_code, 503)
