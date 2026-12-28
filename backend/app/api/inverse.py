@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 
+from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
@@ -28,7 +29,7 @@ def _error(
 
 
 async def submit_inverse(request: Request) -> JSONResponse:
-    """Validate an inverse request and require a configured model adapter."""
+    """Validate, execute through a configured adapter, and persist an inverse job."""
     logger: logging.Logger = request.app.state.logger
 
     try:
@@ -42,30 +43,92 @@ async def submit_inverse(request: Request) -> JSONResponse:
         return _error(422, "VALIDATION_ERROR", exc.message, exc.details)
 
     adapter = getattr(request.app.state, "inverse_model_adapter", None)
-    if adapter is None:
+    if adapter is None or not callable(getattr(adapter, "estimate", None)):
         return _error(
             503,
             "MODEL_UNAVAILABLE",
             "The inverse PINN model adapter is not configured.",
         )
 
-    # The model owner's execution contract (sync/async and result schema) is
-    # still pending. Do not invoke an assumed method or create a stuck job.
+    status_method = getattr(adapter, "status", None)
+    if callable(status_method):
+        try:
+            adapter_status = status_method()
+        except Exception:
+            logger.exception("Could not read inverse adapter status.")
+            return _error(503, "MODEL_UNAVAILABLE", "The inverse PINN adapter is unavailable.")
+        if isinstance(adapter_status, dict) and not adapter_status.get("ready", False):
+            return _error(
+                503,
+                "MODEL_UNAVAILABLE",
+                adapter_status.get("reason") or "The inverse PINN adapter is not ready.",
+            )
+
+    repository: InverseJobRepository = request.app.state.inverse_job_repository
+    request_record = {
+        "observations": list(validated.observations),
+        "config": {
+            "initial_k": validated.initial_k,
+            "epochs": validated.epochs,
+        },
+    }
+
+    try:
+        job = repository.create_job(request_record)
+        running = repository.update_job(job["job_id"], status="running")
+        if running is None:
+            raise RuntimeError("Created inverse job disappeared before execution.")
+
+        result = await run_in_threadpool(
+            adapter.estimate,
+            list(validated.observations),
+            request_record["config"],
+        )
+        if not isinstance(result, dict):
+            raise ValueError("Inverse adapter must return a JSON-compatible result object.")
+
+        completed = repository.update_job(
+            job["job_id"],
+            status="completed",
+            result=result,
+        )
+        if completed is None:
+            raise RuntimeError("Inverse job disappeared after execution.")
+
+    except Exception as exc:
+        logger.exception("Inverse PINN execution failed.")
+        if "job" in locals():
+            try:
+                repository.update_job(
+                    job["job_id"],
+                    status="failed",
+                    error={
+                        "code": "INVERSE_EXECUTION_FAILED",
+                        "message": "Inverse PINN execution failed. Check backend logs.",
+                    },
+                )
+            except Exception:
+                logger.exception("Could not persist failed inverse job state.")
+        return _error(
+            500,
+            "INVERSE_EXECUTION_FAILED",
+            "Inverse PINN execution failed. Check backend logs.",
+        )
+
     logger.info(
-        "Inverse request validated; adapter execution contract pending "
-        "(observations=%d, epochs=%d).",
+        "Inverse job %s completed (observations=%d, epochs=%d).",
+        completed["job_id"],
         len(validated.observations),
         validated.epochs,
     )
-    return _error(
-        503,
-        "MODEL_UNAVAILABLE",
-        "The inverse model adapter is not yet connected to the agreed execution interface.",
+    return JSONResponse(
+        {"status": "success", "job": completed},
+        status_code=200,
     )
 
 
 async def get_inverse_job(request: Request) -> JSONResponse:
-    """Retrieve the persisted state and result of an inverse job."""
+    """Retrieve the persisted state and result of an inverse-estimation job."""
     job_id = request.path_params["job_id"]
     repository: InverseJobRepository = request.app.state.inverse_job_repository
     job = repository.get_job(job_id)
