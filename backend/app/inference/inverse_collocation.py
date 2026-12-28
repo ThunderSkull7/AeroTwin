@@ -55,6 +55,10 @@ class NpzInteriorCollocationSampler:
             raise ValueError("Collocation time bounds must be [0, 10] seconds.")
         if metadata.get("schema_version") != "1.0":
             raise ValueError("Unsupported collocation schema version.")
+        if metadata.get("mesh_asset") != "data/meshes/turbine_blade.stl":
+            raise ValueError("Collocation bundle references an unexpected mesh asset.")
+        if metadata.get("mesh_sha256") != "B6196C07D064D0CAAE107F3A10A25EF86EAB5824EC5D18512441941924543459":
+            raise ValueError("Collocation bundle mesh checksum is not the approved turbine blade.")
         if metadata.get("valid_triangles_used") != 4716:
             raise ValueError("Collocation metadata does not match the inspected blade mesh.")
         if (
