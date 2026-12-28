@@ -106,14 +106,15 @@ Errors use:
 | 404 | NOT_FOUND | Requested job does not exist |
 | 422 | VALIDATION_ERROR | Request violates the inverse payload schema |
 | 429 | INVERSE_BUSY | Another inverse training operation is already running; retry later |
-| 503 | MODEL_UNAVAILABLE | Inverse model execution is not available |
+| 429 | INVERSE_BUSY | Another inverse fit is active in this backend process; retry later |
+| 503 | MODEL_UNAVAILABLE | Inverse model execution is not available or the feature is disabled |
 | 500 | INVERSE_EXECUTION_FAILED | Inverse training or result validation failed |
 
 ## 5. Model integration boundary
 
 The backend owns HTTP handling, validation, job persistence, and result serialization. The inverse PINN optimization implementation remains model-owned. The trainer now uses the dimensionless loss scaling specified in `docs/mathematics/inverse_conductivity_formulation.md` §2.3: temperature MSE divided by `DELTA_T²`, and physical PDE residual MSE multiplied by `(DT / DELTA_T)²`. Reported raw metrics retain physical units.
 
-The model adapter is intentionally not guessed or fabricated. Before execution can be enabled, the integration must establish:
+The adapter and authoritative trainer source are now connected on `sairam`. Before execution can be enabled in a deployment, the integration must establish:
 
 - Actual import path and callable/interface.
 - Input representation expected by the model.
@@ -123,7 +124,7 @@ The model adapter is intentionally not guessed or fabricated. Before execution c
 - Approved BC/IC target data if those loss terms are required.
 - Resource controls and deployment security before public exposure.
 
-Until those details are available, valid submissions return 503 and no queued job is persisted. This is deliberate: the API must not report successful acceptance for work it cannot run.
+With `AEROTWIN_INVERSE_ENABLED=false` (the default), valid submissions return 503 and no job is created. When explicitly enabled, the adapter still fails closed if PyTorch or the validated collocation bundle is unavailable. The endpoint is not production-ready until runtime and scientific validation are complete.
 
 ## 6. Metrics
 
@@ -144,4 +145,4 @@ The backend must not invent metric values or combine them into a single score. O
 - Scientific data (Samarth): canonical dataset and physical parameter confirmation.
 - Frontend (Shahab): dashboard integration after the response contract is finalized.
 
-The API foundation and route tests are present on the sairam branch. The trainer source is integrated unchanged from `main` and its optimization scaling follows the project formulation. The adapter executes synchronously in a worker thread and does not provide durable background scheduling, cancellation, or a hard training timeout. The endpoint remains disabled by default and is not production-ready until runtime verification, model initialization policy, optional BC/IC policy, and deployment safeguards are addressed.
+The API foundation and route tests are present on the sairam branch. The trainer source is integrated unchanged from `main` and its optimization scaling follows the project formulation. The adapter executes synchronously in a worker thread and rejects overlapping fits with HTTP 429. It does not provide durable background scheduling, cancellation, or a hard training timeout. The endpoint remains disabled by default and is not production-ready until runtime verification, model initialization policy, optional BC/IC policy, and deployment safeguards are addressed.
