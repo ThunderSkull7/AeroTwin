@@ -175,7 +175,7 @@ def create_app(
             allow_headers=["*"],
         ),
         Middleware(RequestBodyLimitMiddleware, max_bytes=resolved_settings.max_request_body_bytes),
-        Middleware(ProductionDataAccessGuardMiddleware, environment=resolved_settings.environment),
+        Middleware(\n            ProductionDataAccessGuardMiddleware,\n            environment=resolved_settings.environment,\n            oidc_issuer=resolved_settings.oidc_issuer,\n            oidc_audience=resolved_settings.oidc_audience,\n            oidc_jwks_url=resolved_settings.oidc_jwks_url,\n            tenant_claim=resolved_settings.oidc_tenant_claim,\n        ),
     ]
 
     routes = [
