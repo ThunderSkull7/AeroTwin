@@ -28,6 +28,37 @@ class InverseTrainer(Protocol):
                  collocation_coords: Any, **kwargs: Any) -> dict[str, Any]: ...
 
 
+
+def build_inverse_adapter(
+    *,
+    enabled: bool,
+    collocation_path: str,
+    device: str = "cpu",
+    collocation_count: int = 1024,
+    logger: Any = None,
+) -> "InversePINNAdapter | None":
+    """Configure the real trainer only when explicitly enabled and importable."""
+    if not enabled:
+        return None
+    try:
+        from pinn.inverse import train_inverse_pinn
+        from backend.app.inference.inverse_collocation import (
+            NpzInteriorCollocationSampler,
+        )
+        sampler = NpzInteriorCollocationSampler(
+            collocation_path,
+            count=collocation_count,
+        )
+        return InversePINNAdapter(
+            trainer=train_inverse_pinn,
+            collocation_sampler=sampler,
+            device=device,
+        )
+    except (ImportError, OSError, ValueError, RuntimeError) as exc:
+        if logger is not None:
+            logger.warning("Inverse PINN adapter is not ready: %s", exc)
+        return None
+
 class InversePINNAdapter:
     """Convert validated observations to tensors and invoke an injected trainer.
 
