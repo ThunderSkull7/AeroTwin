@@ -56,6 +56,8 @@ Copy-Item .env.example .env
 | AEROTWIN_INVERSE_ENABLED | false | Opt in to inverse PINN loading; keep false until the trainer source is merged and scientifically approved |
 | AEROTWIN_INVERSE_COLLOCATION_PATH | data/collocation/sample_collocation.npz | Mesh-validated collocation bundle |
 | AEROTWIN_INVERSE_COLLOCATION_COUNT | 1024 | PDE collocation sample count, 1–4096 |
+
+Inverse request guardrails: at most 10,000 sensor observations and 5,000 training epochs. Training remains synchronous from the client's perspective; do not expose the inverse endpoint publicly until a bounded job queue, authentication/rate limiting, and execution timeout policy are added.
 | AEROTWIN_DB_PATH | backend/data/aerotwin.db | Optional SQLite path; read by database layer |
 | VITE_API_BASE_URL | http://localhost:8000 | Frontend variable, not backend setting |
 
