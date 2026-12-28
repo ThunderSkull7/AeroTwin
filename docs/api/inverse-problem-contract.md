@@ -1,7 +1,7 @@
 # AeroTwin Inverse Problem API Contract
 
 **Owner:** Sai Ram (sairam branch)  
-**Status:** Backend API foundation implemented; model integration pending  
+**Status:** Backend API and trainer source integrated; runtime/scientific readiness pending  
 **Scope:** Estimate effective thermal conductivity from observed turbine-blade temperatures.
 
 ## 1. Scientific model
@@ -78,7 +78,7 @@ Unknown fields are rejected. Booleans are not accepted as numbers; non-finite nu
 
 | Method and path | Behavior |
 |---|---|
-| POST /api/v1/inverse | Parses and validates the request. Returns 503 MODEL_UNAVAILABLE until the agreed model adapter is connected. It does not create a job that cannot be executed. |
+| POST /api/v1/inverse | Parses and validates the request. Returns 503 MODEL_UNAVAILABLE when inverse execution is disabled or the trainer/collocation adapter is unavailable. It does not create a job that cannot be executed. |
 | GET /api/v1/inverse/jobs | Lists persisted inverse jobs. Optional limit defaults to 50 and must be 1–100. |
 | GET /api/v1/inverse/jobs/{job_id} | Retrieves one persisted job; returns 404 when absent. |
 
@@ -110,7 +110,7 @@ Errors use:
 
 ## 5. Model integration boundary
 
-The backend owns HTTP handling, validation, job persistence, and result serialization. The inverse PINN optimization and its scientific losses remain owned by the model implementation.
+The backend owns HTTP handling, validation, job persistence, and result serialization. The inverse PINN optimization implementation remains model-owned. The trainer now uses the dimensionless loss scaling specified in `docs/mathematics/inverse_conductivity_formulation.md` §2.3: temperature MSE divided by `DELTA_T²`, and physical PDE residual MSE multiplied by `(DT / DELTA_T)²`. Reported raw metrics retain physical units.
 
 The model adapter is intentionally not guessed or fabricated. Before execution can be enabled, the integration must establish:
 
@@ -118,7 +118,9 @@ The model adapter is intentionally not guessed or fabricated. Before execution c
 - Input representation expected by the model.
 - Sync or async execution behavior and lifecycle.
 - Returned conductivity, derived/returned diffusivity, metrics, and failure format.
-- Whether the model accepts the full documented epoch range and endpoint conductivity values.
+- Runtime verification on the supported Python/PyTorch environment, including checkpoint/model initialization policy.
+- Approved BC/IC target data if those loss terms are required.
+- Resource controls and deployment security before public exposure.
 
 Until those details are available, valid submissions return 503 and no queued job is persisted. This is deliberate: the API must not report successful acceptance for work it cannot run.
 
@@ -141,4 +143,4 @@ The backend must not invent metric values or combine them into a single score. T
 - Scientific data (Samarth): canonical dataset and physical parameter confirmation.
 - Frontend (Shahab): dashboard integration after the response contract is finalized.
 
-The API foundation and route tests are present on the sairam branch. The adapter execution path is implemented but remains unavailable on sairam until the approved trainer source is integrated. The endpoint executes synchronously in a worker thread and does not yet provide durable background scheduling, cancellation, or a timeout policy. Do not treat the endpoint as production-ready until that integration and its tests are complete.
+The API foundation and route tests are present on the sairam branch. The trainer source is integrated unchanged from `main` and its optimization scaling follows the project formulation. The adapter executes synchronously in a worker thread and does not provide durable background scheduling, cancellation, or a hard training timeout. The endpoint remains disabled by default and is not production-ready until runtime verification, model initialization policy, optional BC/IC policy, and deployment safeguards are addressed.
