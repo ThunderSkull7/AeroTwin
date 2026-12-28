@@ -14,6 +14,7 @@ from backend.app.api.inverse_validation import (
     validate_inverse_payload,
 )
 from backend.app.db.inverse_repository import InverseJobRepository
+from backend.app.inference.inverse_adapter import InverseAdapterBusy
 
 
 def _error(
@@ -95,6 +96,17 @@ async def submit_inverse(request: Request) -> JSONResponse:
         if completed is None:
             raise RuntimeError("Inverse job disappeared after execution.")
 
+    except InverseAdapterBusy as exc:
+        if "job" in locals():
+            try:
+                repository.update_job(
+                    job["job_id"],
+                    status="failed",
+                    error={"code": "INVERSE_BUSY", "message": str(exc)},
+                )
+            except Exception:
+                logger.exception("Could not persist rejected inverse job state.")
+        return _error(429, "INVERSE_BUSY", str(exc))
     except Exception as exc:
         logger.exception("Inverse PINN execution failed.")
         if "job" in locals():
