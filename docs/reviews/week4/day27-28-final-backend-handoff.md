@@ -32,7 +32,7 @@ No new profiling was run during this review.
 - Added an ASGI request-body guard with an 8 MiB default, configurable from 1 KiB to 32 MiB. It buffers only up to the configured cap before routing, rejects oversized declared or streamed bodies with HTTP 413 / `REQUEST_BODY_TOO_LARGE`, and keeps the Starlette application object/state intact. `.env.example` and backend setup documentation now describe the setting. Automated/runtime verification was intentionally not performed.
 
 - Repaired the environment-variable table in `docs/backend-setup.md`; the inverse guardrail note is now outside the table, and the database/frontend variables render as table rows.
-- Reviewed both prediction and inverse request handlers. Each currently reads the complete request body before JSON parsing and validation. There is no application-level request-body byte limit in these handlers. Keep the API restricted to trusted local/demo use until a body-size limit is enforced at the ASGI/deployment boundary; observation-count validation alone does not cap raw JSON overhead.
+- Reviewed both prediction and inverse request handlers. Each reads the request body before JSON parsing and validation; the ASGI `RequestBodyLimitMiddleware` now caps the body before either route is invoked. The middleware applies to HTTP requests and checks both a declared Content-Length and the actual streamed byte count. The application-level cap complements, but does not replace, reverse-proxy/server limits. Runtime behaviour remains unverified because automated tests and local startup were not run.
 - Rechecked SQLite initialization and inverse job lifecycle transitions. The repository initializes schema during app composition, persists a queued-to-running-to-terminal lifecycle, and rejects invalid transitions. This is process-local synchronous execution with persistence, not a durable worker queue.
 
 ## Known blockers and limitations
@@ -42,15 +42,15 @@ No new profiling was run during this review.
 3. **Boundary and initial conditions:** the trainer supports optional BC/IC tensors, but the backend adapter currently supplies only sensor and PDE collocation points. No BC/IC data contract is invented here.
 4. **Model initialization:** the trainer creates a fresh field model unless a model is injected. The backend does not silently substitute the forward checkpoint or alter training ownership.
 5. **Long-running execution:** inverse training is currently awaited by the request, offloaded to a worker thread, and persisted as a job lifecycle. It is not a durable background queue and has no cancellation or explicit training timeout.
-6. **Operational security:** before public deployment, add authentication/authorization, rate limiting, request-body size limits, deployment-specific CORS origins, bounded job scheduling, and retention/cleanup policy for persisted job requests and results.
+6. **Operational security:** before public deployment, add authentication/authorization, rate limiting, deployment-specific CORS origins, bounded job scheduling, and retention/cleanup policy for persisted job requests and results. The application-level request-body cap is now present; deployment-level limits still need configuration.
 7. **Clean-machine/demo verification:** not performed in this review. Model checkpoint availability, clean installation, startup, health, prediction, selected-time flow, SQLite writes, and frontend integration must be verified on the actual demo machine.
 8. **Automated tests:** not run by explicit owner instruction. No test pass or CI pass is claimed.
 
 ## Branch state at handoff refresh
 
-- `sairam` head before this documentation refresh: `8d57e4264bdf50e6b87219a805a0778c2097a153`.
-- `main` currently points to `fee532e1c2bb669d99822c0db69ea52dc92d9666`, including a new merged Week 4 benchmark documentation PR.
-- GitHub compare reports `sairam` as diverged: 96 commits ahead and 16 behind `main` at the time of review. The merge base is `11112d3181f07e53b66e195b32eea128c4157568`.
+- `sairam` head before this documentation refresh: `7d78820c3624c2f8c2ff5ffffec6f58370830007`.
+- `main` currently points to `fee532e1c2bb669d99822c0db69ea52dc92d9666`.
+- The current GitHub comparison reports `sairam` as diverged: 105 commits ahead and 16 behind `main`. The merge base is `11112d3181f07e53b66e195b32eea128c4157568`.
 - No merge, rebase, force update, or PR was performed. Review the 16 newer `main` commits with the team before integration.
 
 ## Release posture
@@ -67,7 +67,7 @@ No new profiling was run during this review.
 1. Model owner confirms the authoritative `pinn/inverse.py` revision and merge target.
 2. Scientific owner approves PDE residual scaling and whether BC/IC observations are mandatory.
 3. Backend owner integrates the approved trainer contract on `sairam`, without modifying trainer source.
-4. Add bounded asynchronous job execution, timeout/cancellation, authentication, rate limiting, request-body limits, and data retention controls before exposing inverse execution beyond a trusted local demo.
+4. Add bounded asynchronous job execution, timeout/cancellation, authentication, rate limiting, deployment-level request limits, and data retention controls before exposing inverse execution beyond a trusted local demo.
 5. Run clean-machine startup and approved integration checks when permitted; capture logs, health/model status, representative predictions, selected timestamps, and SQLite persistence.
 6. Review branch divergence with the team before any merge. Do not force-update or merge `main` as part of this handoff.
 
@@ -80,5 +80,8 @@ No new profiling was run during this review.
 - `73ae31dcfb864533bdca34dbe840b14bb2151570` — document inverse resource guardrails.
 - `830827a2668d22f06423125cc086a9d48f96bf38` — expose safe inverse defaults in environment example.
 - `5b92ed77c88adbd5a3e24bb7374ca7142d648455` — repair backend setup environment-variable table formatting.
+- `89c78c033b3deefad514263e414d6623dc30f329` — expose request-body limit in the environment example.
+- `9179646e45cd28c9dcac863e0d8a4925df40d9fc` — document the HTTP request-body limit.
+- `7d78820c3624c2f8c2ff5ffffec6f58370830007` — record the ASGI request-size guard and verification limitation.
 
 Final automated verification status: **not run** (owner instruction).
