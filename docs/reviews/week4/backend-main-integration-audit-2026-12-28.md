@@ -25,7 +25,7 @@ Do not merge the complete `main` branch into `sairam` as a single blind operatio
 - Its return structure matches the adapter's expected `recovered_parameters`, `metrics`, `history`, and `elapsed_ms` fields.
 - The backend adapter's current result validation also checks the fixed-property diffusivity relationship.
 
-This removes the earlier uncertainty about whether a trainer implementation exists anywhere in the repository. It does **not** mean the trainer is already integrated into `sairam`, scientifically approved for API use, or runtime-verified.
+The source was subsequently integrated unchanged into `sairam` in commit `e81e148628fae3ea3e346a04fd5b04121871f464`. This removes the missing-module integration blocker. It does **not** mean the trainer is scientifically approved for API use or runtime-verified.
 
 ### 2. Scientific loss scaling remains a release blocker
 
@@ -75,8 +75,13 @@ The remaining `main` changes include:
 - analytical/surrogate cross-setup validation and frozen benchmark artifacts;
 - README and demo documentation.
 
-No frontend source, trainer source, frozen benchmark data, or `main` ref was modified by this audit.
+No frontend source, frozen benchmark data, or `main` ref was modified. The trainer source was copied byte-for-byte from `main` to `sairam`; its contents were not edited.
 
 ## Verification boundary
 
 This is a static source/contract review only. No tests, trainer execution, checkpoint load, API request, browser session, GPU/CPU benchmark, or clean-machine startup was run. The inverse API remains disabled by default.
+
+
+## Follow-up integration performed
+
+The trainer source `pinn/inverse.py` was copied byte-for-byte from the reviewed `main` blob into `sairam` in commit `e81e148628fae3ea3e346a04fd5b04121871f464`. The stale adapter-factory test that expected the trainer module to be absent was updated to expect a ready adapter when PyTorch and the committed validated collocation bundle are available. Neither the test nor the trainer was executed in this review. The inverse feature remains disabled by default pending scientific approval and runtime verification.
