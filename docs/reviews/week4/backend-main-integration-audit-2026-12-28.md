@@ -85,3 +85,18 @@ This is a static source/contract review only. No tests, trainer execution, check
 ## Follow-up integration performed
 
 The trainer source `pinn/inverse.py` was copied byte-for-byte from the reviewed `main` blob into `sairam` in commit `e81e148628fae3ea3e346a04fd5b04121871f464`. The stale adapter-factory test that expected the trainer module to be absent was updated to expect a ready adapter when PyTorch and the committed validated collocation bundle are available. Neither the test nor the trainer was executed in this review. The inverse feature remains disabled by default pending scientific approval and runtime verification.
+
+
+## Reverse comparison: all 16 commits on `main` not in `sairam`
+
+A reverse GitHub compare (`sairam...main`) was inspected after the selective trainer integration. The 16 main-only commits group as follows:
+
+| Area | Main-only changes | Backend action |
+|---|---|---|
+| Frontend | Dashboard, 3D viewer, analytics, playback, Vite and frontend README changes | Intentionally not integrated; frontend ownership remains with Shahab. |
+| Inverse trainer | `pinn/inverse.py` and its trainer tests | Trainer source integrated byte-for-byte; tests were not copied into backend test discovery because they are model-owned and no model-test environment is available here. |
+| Evaluation/benchmark | Frozen validation NPZ/JSON, inverse cross-setup audit, physical-bounds and validation-set scripts | Reviewed as model/evaluation-owned assets; not copied into backend runtime or represented as backend verification. |
+| Governance/docs | Week 3 math review, team tracker, benchmark plan, Week 4 review notes and demo notes | Relevant scientific formulation was used to implement dimensionless loss scaling; unrelated UI/demo material was not bulk-copied. |
+| Merge commits | PR #59–#63 merge commits | No merge commits cherry-picked; no history rewrite or merge from `main`. |
+
+The reverse compare contained no additional backend application files requiring a direct selective port. The remaining 16-commit divergence is therefore primarily frontend, evaluation/benchmark, governance/documentation, and merge history—not an overlooked backend endpoint implementation. The frozen validation assets and model evaluation scripts remain important for a future model-owner-led verification pass, but their results must not be described as runtime verification of the backend adapter.
