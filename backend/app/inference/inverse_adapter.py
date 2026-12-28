@@ -8,6 +8,7 @@ authoritative trainer source are approved.
 from __future__ import annotations
 
 import math
+import threading
 from collections.abc import Callable, Sequence
 from typing import Any, Protocol
 
@@ -83,6 +84,9 @@ class InversePINNAdapter:
         self.trainer = trainer
         self.collocation_sampler = collocation_sampler
         self.device = device
+        # The trainer calls torch.manual_seed and uses process-global RNG state.
+        # Serialize training calls to avoid concurrent jobs perturbing each other.
+        self._training_lock = threading.Lock()
 
     def status(self) -> dict[str, Any]:
         ready = self.trainer is not None and self.collocation_sampler is not None
@@ -138,14 +142,15 @@ class InversePINNAdapter:
                 "Collocation sampler must return finite physical (x, y, z, t) rows."
             )
 
-        raw = self.trainer(
-            sensor_coords,
-            sensor_temps,
-            collocation_coords,
-            initial_k_w_mk=config["initial_k"],
-            epochs=config["epochs"],
-            coords_are_normalized=False,
-        )
+        with self._training_lock:
+            raw = self.trainer(
+                sensor_coords,
+                sensor_temps,
+                collocation_coords,
+                initial_k_w_mk=config["initial_k"],
+                epochs=config["epochs"],
+                coords_are_normalized=False,
+            )
         return self._public_result(raw)
 
     @staticmethod
