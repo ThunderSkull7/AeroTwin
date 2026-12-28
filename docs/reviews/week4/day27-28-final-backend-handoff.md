@@ -27,6 +27,12 @@ The owner previously ran local CPU profiling on the checkpoint-equipped Windows 
 
 No new profiling was run during this review.
 
+## Additional static integration findings
+
+- Repaired the environment-variable table in `docs/backend-setup.md`; the inverse guardrail note is now outside the table, and the database/frontend variables render as table rows.
+- Reviewed both prediction and inverse request handlers. Each currently reads the complete request body before JSON parsing and validation. There is no application-level request-body byte limit in these handlers. Keep the API restricted to trusted local/demo use until a body-size limit is enforced at the ASGI/deployment boundary; observation-count validation alone does not cap raw JSON overhead.
+- Rechecked SQLite initialization and inverse job lifecycle transitions. The repository initializes schema during app composition, persists a queued-to-running-to-terminal lifecycle, and rejects invalid transitions. This is process-local synchronous execution with persistence, not a durable worker queue.
+
 ## Known blockers and limitations
 
 1. **Inverse trainer branch integration:** `pinn/inverse.py` is not on `sairam`. The backend does not copy or alter the model-owner implementation.
@@ -37,6 +43,13 @@ No new profiling was run during this review.
 6. **Operational security:** before public deployment, add authentication/authorization, rate limiting, request-body size limits, deployment-specific CORS origins, bounded job scheduling, and retention/cleanup policy for persisted job requests and results.
 7. **Clean-machine/demo verification:** not performed in this review. Model checkpoint availability, clean installation, startup, health, prediction, selected-time flow, SQLite writes, and frontend integration must be verified on the actual demo machine.
 8. **Automated tests:** not run by explicit owner instruction. No test pass or CI pass is claimed.
+
+## Branch state at handoff refresh
+
+- `sairam` head before this documentation refresh: `8d57e4264bdf50e6b87219a805a0778c2097a153`.
+- `main` currently points to `fee532e1c2bb669d99822c0db69ea52dc92d9666`, including a new merged Week 4 benchmark documentation PR.
+- GitHub compare reports `sairam` as diverged: 96 commits ahead and 16 behind `main` at the time of review. The merge base is `11112d3181f07e53b66e195b32eea128c4157568`.
+- No merge, rebase, force update, or PR was performed. Review the 16 newer `main` commits with the team before integration.
 
 ## Release posture
 
@@ -64,5 +77,6 @@ No new profiling was run during this review.
 - `860d4837a9bf34cea4a0b5f20317c207311df3bc` — align inverse API contract with validation.
 - `73ae31dcfb864533bdca34dbe840b14bb2151570` — document inverse resource guardrails.
 - `830827a2668d22f06423125cc086a9d48f96bf38` — expose safe inverse defaults in environment example.
+- `5b92ed77c88adbd5a3e24bb7374ca7142d648455` — repair backend setup environment-variable table formatting.
 
 Final automated verification status: **not run** (owner instruction).
