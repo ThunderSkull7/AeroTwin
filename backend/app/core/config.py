@@ -87,6 +87,7 @@ class Settings:
     inverse_enabled: bool = False
     inverse_collocation_path: str = "data/collocation/sample_collocation.npz"
     inverse_collocation_count: int = 1024
+    inverse_worker_timeout_seconds: int = 300
     max_request_body_bytes: int = 8 * 1024 * 1024
 
 
@@ -149,6 +150,15 @@ def load_settings(
     except ValueError as exc:
         raise ValueError("AEROTWIN_INVERSE_COLLOCATION_COUNT must be an integer.") from exc
     try:
+        inverse_worker_timeout_seconds = int(
+            get_value("AEROTWIN_INVERSE_WORKER_TIMEOUT_SECONDS", "300").strip()
+        )
+    except ValueError as exc:
+        raise ValueError("AEROTWIN_INVERSE_WORKER_TIMEOUT_SECONDS must be an integer.") from exc
+    if not 1 <= inverse_worker_timeout_seconds <= 3600:
+        raise ValueError("AEROTWIN_INVERSE_WORKER_TIMEOUT_SECONDS must be between 1 and 3600.")
+
+    try:
         max_request_body_bytes = int(
             get_value("AEROTWIN_MAX_REQUEST_BODY_BYTES", str(8 * 1024 * 1024)).strip()
         )
@@ -177,5 +187,6 @@ def load_settings(
         inverse_enabled=inverse_enabled,
         inverse_collocation_path=inverse_collocation_path,
         inverse_collocation_count=inverse_collocation_count,
+        inverse_worker_timeout_seconds=inverse_worker_timeout_seconds,
         max_request_body_bytes=max_request_body_bytes,
     )
