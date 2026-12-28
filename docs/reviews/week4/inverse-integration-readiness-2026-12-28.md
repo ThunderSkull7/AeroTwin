@@ -73,3 +73,10 @@ A static comparison of `main` and `sairam` confirms that the trainer now exists 
 The Week 3 cross-setup recovery matrix is explicitly based on a pure-NumPy sinusoidal surrogate, not this PyTorch trainer. It cannot be used as evidence that the PyTorch trainer recovers conductivity accurately. The PyTorch trainer's unit-weight sum of sensor MSE (K²) and physical PDE residual MSE ((K/s)²) remains dimensionally unresolved. The backend currently passes no BC/IC tensors even though the trainer supports them and the main-branch NPZ schema defines BC/IC coordinate arrays. No target temperatures or boundary physics are assumed by the backend.
 
 See `docs/reviews/week4/backend-main-integration-audit-2026-12-28.md` for the full selective integration audit.
+
+
+## Trainer source integrated on `sairam`
+
+Commit `e81e148628fae3ea3e346a04fd5b04121871f464` adds `pinn/inverse.py` byte-for-byte from `main` (source blob `8b0c810b0a2f2a68a0e403987eca3883cf916318`). No training logic was edited. The trainer imports `pinn.model.AeroTwinModel` and coordinate constants/normalization from `pinn.training.losses`, which are present on `sairam`. Static inspection confirms the adapter's `initial_k_w_mk`, `epochs`, and `coords_are_normalized=False` arguments are accepted, and its expected recovered-parameter/metric/history/elapsed fields are returned.
+
+This is source-level integration only. No import, training step, checkpoint load, API call, or automated test was executed. The feature remains disabled by default. The unresolved dimensional loss-weight issue and absence of BC/IC targets remain scientific blockers; no API activation or accuracy claim is made.
