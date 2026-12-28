@@ -21,6 +21,7 @@ from backend.app.api.predict import predict
 from backend.app.core.config import Settings, load_settings
 from backend.app.core.logging import configure_logging
 from backend.app.inference import ModelManager
+from backend.app.inference.inverse_adapter import build_inverse_adapter
 
 
 def _error_response(
@@ -125,7 +126,16 @@ def create_app(
     application.state.model_manager = resolved_manager
     application.state.run_repository = RunRepository(resolved_database)
     application.state.inverse_job_repository = InverseJobRepository(resolved_database)
-    application.state.inverse_model_adapter = None
+    inverse_device = (
+        "cuda" if resolved_settings.model_device == "cuda" else "cpu"
+    )
+    application.state.inverse_model_adapter = build_inverse_adapter(
+        enabled=resolved_settings.inverse_enabled,
+        collocation_path=resolved_settings.inverse_collocation_path,
+        device=inverse_device,
+        collocation_count=resolved_settings.inverse_collocation_count,
+        logger=logger,
+    )
     return application
 
 
