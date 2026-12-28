@@ -29,6 +29,8 @@ No new profiling was run during this review.
 
 ## Additional static integration findings
 
+- Added an ASGI request-body guard with an 8 MiB default, configurable from 1 KiB to 32 MiB. It buffers only up to the configured cap before routing, rejects oversized declared or streamed bodies with HTTP 413 / `REQUEST_BODY_TOO_LARGE`, and keeps the Starlette application object/state intact. `.env.example` and backend setup documentation now describe the setting. Automated/runtime verification was intentionally not performed.
+
 - Repaired the environment-variable table in `docs/backend-setup.md`; the inverse guardrail note is now outside the table, and the database/frontend variables render as table rows.
 - Reviewed both prediction and inverse request handlers. Each currently reads the complete request body before JSON parsing and validation. There is no application-level request-body byte limit in these handlers. Keep the API restricted to trusted local/demo use until a body-size limit is enforced at the ASGI/deployment boundary; observation-count validation alone does not cap raw JSON overhead.
 - Rechecked SQLite initialization and inverse job lifecycle transitions. The repository initializes schema during app composition, persists a queued-to-running-to-terminal lifecycle, and rejects invalid transitions. This is process-local synchronous execution with persistence, not a durable worker queue.
