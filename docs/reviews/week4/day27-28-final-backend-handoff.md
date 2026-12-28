@@ -13,7 +13,7 @@ Frontend source and Shafi's training implementation were not modified.
 ## Backend review completed
 
 - Inspected application composition, route registration, configuration parsing, model-manager lifecycle, prediction route, SQLite initialization, inverse API validation, inverse job repository, inverse adapter, collocation sampler, CI workflow, environment example, setup guide, and API contracts.
-- Confirmed a compatible `pinn/inverse.py` trainer is present on `main` (and was previously observed on `shahab`) but is not present on `sairam`. Static signature/result inspection shows compatibility with the current adapter boundary; scientific loss scaling and BC/IC policy remain unresolved. The backend therefore keeps inverse execution opt-in and returns MODEL_UNAVAILABLE when the adapter cannot be built.
+- Confirmed the compatible `pinn/inverse.py` trainer is integrated unchanged on `sairam` (commit `e81e148`). Static signature/result inspection shows compatibility with the adapter boundary. The trainer's dimensionless loss scaling is implemented; scientific approval of initialization and BC/IC policy, plus runtime validation, remain unresolved. Inverse execution remains opt-in and disabled by default.
 - Confirmed the inverse trainer currently returns conductivity and diffusivity separately, with diffusivity computed from the same fixed density and heat-capacity constants. The adapter now verifies their numerical consistency before persisting a public result.
 - Added inverse request guardrails: at most 10,000 sensor observations and 5,000 epochs.
 - Updated inverse API documentation to reflect strict-interior conductivity initialization (5.0, 40.0), the epoch and observation caps, and the actual execution-failure code.
@@ -37,20 +37,20 @@ No new profiling was run during this review.
 
 ## Known blockers and limitations
 
-1. **Inverse trainer scientific/runtime readiness:** `pinn/inverse.py` has been integrated unchanged from `main` onto `sairam` in commit `e81e148`. The source is statically compatible with the adapter, but loss scaling, BC/IC policy, runtime import, and training behaviour remain unverified. The feature remains disabled.
+1. **Inverse trainer scientific/runtime readiness:** `pinn/inverse.py` is integrated unchanged on `sairam` in commit `e81e148`; dimensionless loss scaling is implemented. Runtime import/training, approved initialization, BC/IC treatment, and frozen benchmark recovery remain unverified. The feature remains disabled.
 2. **Scientific loss contract:** the trainer combines sensor MSE in K² with PDE residual MSE in (K/s)² using unit weights. The scientific owner must approve a dimensionally justified normalization/weighting strategy.
 3. **Boundary and initial conditions:** the trainer supports optional BC/IC tensors, but the backend adapter currently supplies only sensor and PDE collocation points. No BC/IC data contract is invented here.
 4. **Model initialization:** the trainer creates a fresh field model unless a model is injected. The backend does not silently substitute the forward checkpoint or alter training ownership.
-5. **Long-running execution:** inverse training is currently awaited by the request, offloaded to a worker thread, and persisted as a job lifecycle. It is not a durable background queue and has no cancellation or explicit training timeout.
+5. **Long-running execution:** the concrete PyTorch adapter now runs in a spawned child process with a parent-enforced configurable hard deadline (default 300 seconds; 1–3,600 seconds). The HTTP request still waits synchronously for completion. This is not a durable background queue and does not provide cancellation, retries, heartbeats, stale-job recovery, or cross-replica coordination.
 6. **Operational security:** before public deployment, add authentication/authorization, rate limiting, deployment-specific CORS origins, bounded job scheduling, and retention/cleanup policy for persisted job requests and results. The application-level request-body cap is now present; deployment-level limits still need configuration.
 7. **Clean-machine/demo verification:** not performed in this review. Model checkpoint availability, clean installation, startup, health, prediction, selected-time flow, SQLite writes, and frontend integration must be verified on the actual demo machine.
 8. **Automated tests:** not run by explicit owner instruction. No test pass or CI pass is claimed.
 
 ## Branch state at handoff refresh
 
-- `sairam` head before the current integration-audit documentation commits: `29d455708187904527bef560bfff7f4f46deaff4`.
-- `main` currently points to `fee532e1c2bb669d99822c0db69ea52dc92d9666`.
-- The current GitHub comparison before this audit's documentation commits reported `sairam` as diverged: 108 commits ahead and 16 behind `main`. The merge base is `11112d3181f07e53b66e195b32eea128c4157568`.
+- `main` was observed at `fee532e1c2bb669d99822c0db69ea52dc92d9666` during the 28 December review.
+- A fresh GitHub compare on 28 December reports `sairam` as diverged: 155 commits ahead and 16 behind `main`; merge base `11112d3181f07e53b66e195b32eea128c4157568`.
+- The exact current `sairam` head SHA was not exposed by the connected branch-search operation; do not infer it from an older handoff SHA.
 - A selective static audit of the 16 commits behind `main` is recorded in `docs/reviews/week4/backend-main-integration-audit-2026-12-28.md`. It identifies the inverse trainer on `main`, but also substantial frontend changes and unresolved scientific gates.
 - No merge, rebase, force update, or PR was performed. `main` remains untouched.
 
@@ -58,7 +58,7 @@ No new profiling was run during this review.
 
 - Forward backend implementation and API contracts are present.
 - Local sequential CPU prediction profiling evidence exists, with the measurement limitations above.
-- Inverse API foundation exists, but production inverse execution is blocked until the authoritative trainer is integrated and scientific decisions are approved.
+- Inverse API and trainer integration exist, but production inverse execution remains blocked by scientific-owner decisions, runtime verification, frozen benchmark results, and deployment security/worker architecture.
 - The backend is **not certified production-ready** by this static review.
 - No merge, release tag, or pull request was created.
 - `main` was not modified.
@@ -93,3 +93,43 @@ Final automated verification status: **not run** (owner instruction).
 - The inverse trainer's optimization losses now follow the dimensionless residual scaling explicitly defined in `docs/mathematics/inverse_conductivity_formulation.md` §2.3. Raw physical-unit MSE metrics remain separately reported.
 - The adapter now rejects overlapping fits immediately; the API returns HTTP 429 `INVERSE_BUSY` and persists the rejected attempt as failed instead of allowing an unbounded per-process wait queue.
 - These are source changes only. Tests and runtime execution were not performed. The feature remains disabled by default. The concurrency guard is process-local and does not replace authentication, distributed rate limiting, timeout/cancellation, or deployment policy.
+
+## 28 December 2026 — current-state reconciliation
+
+This section supersedes stale statements above where they conflict with the
+latest sairam source and the dedicated inverse production-readiness closure.
+
+### Implemented in source (not yet runtime-certified)
+
+- The authoritative pinn/inverse.py trainer is present on sairam unchanged
+  from the reviewed model-owner source.
+- Dimensionless sensor/PDE/optional BC/IC optimization scaling is implemented;
+  raw physical-unit metrics remain separately reported.
+- The concrete inverse adapter executes in a spawned child process. The parent
+  enforces a configurable wall-clock deadline, terminates and escalates to
+  process kill on timeout, and persists a failed timeout state.
+- A process-local single-worker semaphore rejects overlapping inverse fits.
+- Production data routes fail closed with HTTP 503 until identity and
+  owner-level authorization are configured.
+- The backend CI workflow is configured for Python 3.11 on Linux and Windows.
+
+### Still not verified or approved
+
+- No automated tests or CI pass are claimed in this handoff; the owner had
+  instructed that tests not be run.
+- Spawn/termination behavior, PyTorch import, real inverse training, API
+  completion, CUDA cleanup, and worker resource use have not been exercised.
+- No frozen PyTorch inverse benchmark has been executed. Surrogate evaluation
+  numbers are not evidence of this API trainer's conductivity recovery.
+- The model/science owners have not approved field initialization or BC/IC
+  policy and targets.
+- No OIDC authentication, tenant isolation, durable queue, distributed lock,
+  heartbeat/recovery, retry, cancellation, or quota system is implemented.
+- AEROTWIN_INVERSE_ENABLED must remain false.
+
+### Branch handling
+
+The latest observed comparison is 155 commits ahead and 16 behind main.
+The branch is intentionally not merged or rebased. The 16-commit gap includes
+frontend and model/evaluation ownership areas; selective integration requires
+review. Main and frontend/model-owner training code remain untouched.
