@@ -59,8 +59,10 @@ def _run_supervised_process(target: Any, target_args: tuple[Any, ...],
         name="aerotwin-inverse-worker",
         daemon=False,
     )
+    started = False
     try:
         process.start()
+        started = True
         send_conn.close()
         if not receive_conn.poll(timeout_seconds):
             process.terminate()
@@ -79,7 +81,7 @@ def _run_supervised_process(target: Any, target_args: tuple[Any, ...],
                 f"Inverse worker exited without a result (exit code {process.exitcode})."
             ) from exc
         process.join(timeout=5)
-        if process.is_alive():
+        if started and process.is_alive():
             process.terminate()
             process.join(timeout=5)
         if not isinstance(message, dict) or not message.get("ok"):
