@@ -187,6 +187,12 @@ class InversePINNAdapter:
             raise ValueError("Recovered thermal conductivity is outside (5.0, 40.0).")
         if alpha_value <= 0:
             raise ValueError("Recovered thermal diffusivity must be positive.")
+        expected_alpha = k_value / (8190.0 * 435.0)
+        if not math.isclose(alpha_value, expected_alpha, rel_tol=1e-4, abs_tol=1e-12):
+            raise ValueError(
+                "Recovered thermal diffusivity is inconsistent with conductivity, "
+                "density, and specific heat."
+            )
 
         public_metrics = {
             name: cls._finite_number(metrics.get(name), name, allow_none=name in {"bc_error", "ic_error"})
