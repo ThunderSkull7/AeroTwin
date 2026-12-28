@@ -37,7 +37,7 @@ No new profiling was run during this review.
 
 ## Known blockers and limitations
 
-1. **Inverse trainer branch integration:** `pinn/inverse.py` is present on `main` but not on `sairam`. Selective integration is pending model-owner confirmation; no trainer source was copied or altered.
+1. **Inverse trainer scientific/runtime readiness:** `pinn/inverse.py` has been integrated unchanged from `main` onto `sairam` in commit `e81e148`. The source is statically compatible with the adapter, but loss scaling, BC/IC policy, runtime import, and training behaviour remain unverified. The feature remains disabled.
 2. **Scientific loss contract:** the trainer combines sensor MSE in K² with PDE residual MSE in (K/s)² using unit weights. The scientific owner must approve a dimensionally justified normalization/weighting strategy.
 3. **Boundary and initial conditions:** the trainer supports optional BC/IC tensors, but the backend adapter currently supplies only sensor and PDE collocation points. No BC/IC data contract is invented here.
 4. **Model initialization:** the trainer creates a fresh field model unless a model is injected. The backend does not silently substitute the forward checkpoint or alter training ownership.
@@ -65,9 +65,9 @@ No new profiling was run during this review.
 
 ## Recommended handoff sequence
 
-1. Model owner confirms the authoritative `pinn/inverse.py` revision on `main` and approves selective integration of that file without modifying its source.
+1. Model owner reviews the unchanged `pinn/inverse.py` integration and confirms it remains the authoritative trainer revision.
 2. Scientific owner approves PDE residual scaling and whether BC/IC observations are mandatory.
-3. Backend owner integrates the approved trainer contract on `sairam`, without modifying trainer source.
+3. Backend owner completes runtime adapter validation after scientific approval; trainer source remains unchanged.
 4. Add bounded asynchronous job execution, timeout/cancellation, authentication, rate limiting, deployment-level request limits, and data retention controls before exposing inverse execution beyond a trusted local demo.
 5. Run clean-machine startup and approved integration checks when permitted; capture logs, health/model status, representative predictions, selected timestamps, and SQLite persistence.
 6. Review branch divergence with the team before any merge. Do not force-update or merge `main` as part of this handoff.
