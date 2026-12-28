@@ -91,6 +91,31 @@ class ConfigLoadingTests(unittest.TestCase):
         self.assertFalse(settings.allow_mock_fallback)
         self.assertEqual(settings.model_device, "auto")
 
+    def test_parses_inverse_adapter_settings(self) -> None:
+        settings = load_settings(
+            env_file=Path("nonexistent.env"),
+            environ={
+                "AEROTWIN_INVERSE_ENABLED": "true",
+                "AEROTWIN_INVERSE_COLLOCATION_PATH": "data/collocation/custom.npz",
+                "AEROTWIN_INVERSE_COLLOCATION_COUNT": "2048",
+            },
+        )
+        self.assertTrue(settings.inverse_enabled)
+        self.assertEqual(
+            settings.inverse_collocation_path,
+            "data/collocation/custom.npz",
+        )
+        self.assertEqual(settings.inverse_collocation_count, 2048)
+
+    def test_rejects_invalid_inverse_collocation_count(self) -> None:
+        for value in ("abc", "0", "4097"):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    load_settings(
+                        env_file=Path("nonexistent.env"),
+                        environ={"AEROTWIN_INVERSE_COLLOCATION_COUNT": value},
+                    )
+
     def test_rejects_invalid_model_device_or_mock_flag(self) -> None:
         with self.assertRaises(ValueError):
             load_settings(
