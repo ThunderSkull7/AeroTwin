@@ -60,7 +60,7 @@ concurrency control is provided.
 
 Production execution must remain disabled until all are supplied:
 
-- owner confirmation and selective integration of the compatible trainer source currently present on `main` (`pinn/inverse.py`),
+- model-owner confirmation that the already-integrated, unchanged `pinn/inverse.py` revision is the approved trainer for this experiment,
 - scientific approval of the trainer's dimensional loss scaling and weights,
 - an approved BC/IC policy and, if required, validated target-temperature data,
 - a validated geometry-aware collocation sampler,
@@ -69,7 +69,7 @@ Production execution must remain disabled until all are supplied:
 - a decision on field-network initialization (fresh weights vs approved
   pretrained weights).
 
-The adapter does not fabricate BC/IC inputs. The authoritative trainer source from `main` (blob `8b0c810b0a2f2a68a0e403987eca3883cf916318`) has now been integrated unchanged at `pinn/inverse.py` on `sairam`. Its imports resolve to the existing `pinn.model` and `pinn.training.losses` modules, and its callable/result shape statically matches the backend adapter. No trainer implementation logic was edited. This removes the missing-module blocker, but does not resolve scientific approval or establish runtime compatibility. Inverse remains disabled by default; do not enable it until the loss-scaling and BC/IC decisions below are approved and runtime validation is completed. The collocation sampler is implemented against the committed validated NPZ bundle.
+The adapter does not fabricate BC/IC inputs. The authoritative trainer source from `main` (blob `8b0c810b0a2f2a68a0e403987eca3883cf916318`) has been integrated unchanged at `pinn/inverse.py` on `sairam` (integration commit `e81e148`). Its imports resolve to the existing `pinn.model` and `pinn.training.losses` modules, and its callable/result shape statically matches the backend adapter. No trainer implementation logic was edited. This removes the missing-module blocker, but does not resolve scientific approval or establish runtime compatibility. Inverse remains disabled by default; do not enable it until the loss-scaling and BC/IC decisions below are approved and runtime validation is completed. The collocation sampler is implemented against the committed validated NPZ bundle.
 
 ## Tests
 
