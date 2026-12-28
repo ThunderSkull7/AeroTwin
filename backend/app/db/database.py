@@ -13,21 +13,17 @@ class Database:
     """Manage the AeroTwin SQLite database."""
 
     def __init__(self, db_path: str | Path | None = None) -> None:
-        configured_path = db_path or os.getenv(
-            "AEROTWIN_DB_PATH",
-            "backend/data/aerotwin.db",
-        )
+        configured_path = db_path or os.getenv("AEROTWIN_DB_PATH", "backend/data/aerotwin.db")
         self.db_path = Path(configured_path)
 
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:
         """Open a connection and always close it after use."""
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-
-        connection = sqlite3.connect(self.db_path)
+        connection = sqlite3.connect(self.db_path, timeout=30)
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA foreign_keys = ON")
-
+        connection.execute("PRAGMA busy_timeout = 30000")
         try:
             with connection:
                 yield connection
@@ -35,7 +31,7 @@ class Database:
             connection.close()
 
     def initialize(self) -> None:
-        """Create all backend persistence tables and indexes."""
+        """Create tables and apply backwards-compatible tenant migrations."""
         with self.connect() as connection:
             connection.execute(
                 """
@@ -52,21 +48,6 @@ class Database:
                 )
                 """
             )
-            self._ensure_column(connection, "simulation_runs", "tenant_id", "TEXT NOT NULL DEFAULT 'local'")
-            self._ensure_column(connection, "inverse_jobs", "tenant_id", "TEXT NOT NULL DEFAULT 'local'")
-            connection.execute(
-                "CREATE INDEX IF NOT EXISTS idx_simulation_runs_tenant_created_at ON simulation_runs(tenant_id, created_at DESC)"
-            )
-            connection.execute(
-                "CREATE INDEX IF NOT EXISTS idx_inverse_jobs_tenant_created_at ON inverse_jobs(tenant_id, created_at DESC)"
-            )
-            connection.execute(
-                """
-                CREATE INDEX IF NOT EXISTS
-                idx_simulation_runs_created_at
-                ON simulation_runs(created_at DESC)
-                """
-            )
             connection.execute(
                 """
                 CREATE TABLE IF NOT EXISTS inverse_jobs (
@@ -80,27 +61,37 @@ class Database:
                     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     CHECK (
-                        (status = 'completed' AND result_json IS NOT NULL
-                            AND error_json IS NULL)
-                        OR (status = 'failed' AND error_json IS NOT NULL
-                            AND result_json IS NULL)
-                        OR (status IN ('queued', 'running')
-                            AND result_json IS NULL AND error_json IS NULL)
+                        (status = 'completed' AND result_json IS NOT NULL AND error_json IS NULL)
+                        OR (status = 'failed' AND error_json IS NOT NULL AND result_json IS NULL)
+                        OR (status IN ('queued', 'running') AND result_json IS NULL AND error_json IS NULL)
                     )
                 )
                 """
             )
+            self._ensure_column(connection, "simulation_runs", "tenant_id", "TEXT NOT NULL DEFAULT 'local'")
+            self._ensure_column(connection, "inverse_jobs", "tenant_id", "TEXT NOT NULL DEFAULT 'local'")
             connection.execute(
-                """
-                CREATE INDEX IF NOT EXISTS
-                idx_inverse_jobs_created_at
-                ON inverse_jobs(created_at DESC)
-                """
+                "CREATE INDEX IF NOT EXISTS idx_simulation_runs_tenant_created_at "
+                "ON simulation_runs(tenant_id, created_at DESC)"
+            )
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_inverse_jobs_tenant_created_at "
+                "ON inverse_jobs(tenant_id, created_at DESC)"
+            )
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_simulation_runs_created_at "
+                "ON simulation_runs(created_at DESC)"
+            )
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_inverse_jobs_created_at "
+                "ON inverse_jobs(created_at DESC)"
             )
 
     @staticmethod
-    def _ensure_column(connection: sqlite3.Connection, table: str, column: str, definition: str) -> None:
-        """Apply a backwards-compatible additive SQLite schema migration."""
+    def _ensure_column(
+        connection: sqlite3.Connection, table: str, column: str, definition: str
+    ) -> None:
+        """Apply an additive SQLite schema migration."""
         columns = {row["name"] for row in connection.execute(f"PRAGMA table_info({table})")}
         if column not in columns:
             connection.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
