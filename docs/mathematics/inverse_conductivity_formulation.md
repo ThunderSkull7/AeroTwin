@@ -128,3 +128,15 @@ class ConductivityParameter(nn.Module):
 | Date | Author | Branch | Change |
 |---|---|---|---|
 | 2026-12-19 | Samarth | `samarth` | Derived inverse conductivity PDE formulation, identifiability proof, and bounded positivity parameterization — Week 3 Day 15 deliverable |
+
+
+## 7. Backend implementation note (28 Dec 2026)
+
+The backend inverse trainer implements the dimensionless optimization terms specified in §2.3:
+
+- Sensor, boundary, and initial temperature MSE are divided by `DELTA_T²`.
+- The trainer's PDE residual is reported in K/s. Its squared loss is multiplied by `(DT / DELTA_T)²`, which is the squared dimensionless residual `DT * r / DELTA_T`.
+- History/API metrics retain raw physical-unit sensor MSE (K²) and PDE residual MSE (K²/s²); only the optimization terms are nondimensionalized.
+- Boundary and initial-condition losses are included only when their corresponding coordinate and target-temperature arrays are supplied. The backend currently supplies no invented BC/IC target data.
+
+This implements the documented normalization but does not by itself establish conductivity identifiability for arbitrary sensor layouts or validate training convergence. Runtime evaluation against the frozen benchmark protocol remains necessary.
