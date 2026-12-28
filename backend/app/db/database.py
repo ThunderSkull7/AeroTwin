@@ -41,6 +41,7 @@ class Database:
                 """
                 CREATE TABLE IF NOT EXISTS simulation_runs (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    tenant_id TEXT NOT NULL DEFAULT 'local',
                     label TEXT,
                     status TEXT NOT NULL,
                     coordinates_json TEXT NOT NULL,
@@ -50,6 +51,14 @@ class Database:
                     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
                 )
                 """
+            )
+            self._ensure_column(connection, "simulation_runs", "tenant_id", "TEXT NOT NULL DEFAULT 'local'")
+            self._ensure_column(connection, "inverse_jobs", "tenant_id", "TEXT NOT NULL DEFAULT 'local'")
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_simulation_runs_tenant_created_at ON simulation_runs(tenant_id, created_at DESC)"
+            )
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_inverse_jobs_tenant_created_at ON inverse_jobs(tenant_id, created_at DESC)"
             )
             connection.execute(
                 """
@@ -62,6 +71,7 @@ class Database:
                 """
                 CREATE TABLE IF NOT EXISTS inverse_jobs (
                     job_id TEXT PRIMARY KEY,
+                    tenant_id TEXT NOT NULL DEFAULT 'local',
                     status TEXT NOT NULL
                         CHECK (status IN ('queued', 'running', 'completed', 'failed')),
                     request_json TEXT NOT NULL,
@@ -87,3 +97,10 @@ class Database:
                 ON inverse_jobs(created_at DESC)
                 """
             )
+
+    @staticmethod
+    def _ensure_column(connection: sqlite3.Connection, table: str, column: str, definition: str) -> None:
+        """Apply a backwards-compatible additive SQLite schema migration."""
+        columns = {row["name"] for row in connection.execute(f"PRAGMA table_info({table})")}
+        if column not in columns:
+            connection.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
