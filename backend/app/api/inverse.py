@@ -14,7 +14,11 @@ from backend.app.api.inverse_validation import (
     validate_inverse_payload,
 )
 from backend.app.db.inverse_repository import InverseJobRepository
-from backend.app.inference.inverse_adapter import InverseAdapterBusy
+from backend.app.inference.inverse_adapter import InverseAdapterBusy, InversePINNAdapter
+from backend.app.inference.inverse_worker import (
+    InverseExecutionTimeout,
+    run_isolated_inverse_estimate,
+)
 
 
 def _error(
@@ -80,11 +84,32 @@ async def submit_inverse(request: Request) -> JSONResponse:
         if running is None:
             raise RuntimeError("Created inverse job disappeared before execution.")
 
-        result = await run_in_threadpool(
-            adapter.estimate,
-            list(validated.observations),
-            request_record["config"],
-        )
+        if isinstance(adapter, InversePINNAdapter):
+            settings = request.app.state.settings
+            sampler = adapter.collocation_sampler
+            bundle_path = getattr(sampler, "bundle_path", None)
+            collocation_count = getattr(sampler, "count", None)
+            if not bundle_path or not isinstance(collocation_count, int):
+                raise RuntimeError(
+                    "Real inverse adapter is missing serializable worker configuration."
+                )
+            result = await run_in_threadpool(
+                run_isolated_inverse_estimate,
+                list(validated.observations),
+                request_record["config"],
+                collocation_path=bundle_path,
+                collocation_count=collocation_count,
+                device=adapter.device,
+                timeout_seconds=settings.inverse_worker_timeout_seconds,
+            )
+        else:
+            # Preserve lightweight injected test/development adapters. The
+            # concrete PyTorch adapter always uses supervised child execution.
+            result = await run_in_threadpool(
+                adapter.estimate,
+                list(validated.observations),
+                request_record["config"],
+            )
         if not isinstance(result, dict):
             raise ValueError("Inverse adapter must return a JSON-compatible result object.")
 
@@ -96,6 +121,17 @@ async def submit_inverse(request: Request) -> JSONResponse:
         if completed is None:
             raise RuntimeError("Inverse job disappeared after execution.")
 
+    except InverseExecutionTimeout as exc:
+        if "job" in locals():
+            try:
+                repository.update_job(
+                    job["job_id"],
+                    status="failed",
+                    error={"code": "INVERSE_EXECUTION_TIMEOUT", "message": str(exc)},
+                )
+            except Exception:
+                logger.exception("Could not persist timed-out inverse job state.")
+        return _error(504, "INVERSE_EXECUTION_TIMEOUT", str(exc))
     except InverseAdapterBusy as exc:
         if "job" in locals():
             try:
