@@ -23,6 +23,7 @@ from backend.app.core.config import Settings, load_settings
 from backend.app.core.logging import configure_logging
 from backend.app.inference import ModelManager
 from backend.app.inference.inverse_adapter import build_inverse_adapter
+from backend.app.middleware.production_guard import ProductionDataAccessGuardMiddleware
 
 
 def _error_response(
@@ -174,6 +175,7 @@ def create_app(
             allow_headers=["*"],
         ),
         Middleware(RequestBodyLimitMiddleware, max_bytes=resolved_settings.max_request_body_bytes),
+        Middleware(ProductionDataAccessGuardMiddleware, environment=resolved_settings.environment),
     ]
 
     routes = [
