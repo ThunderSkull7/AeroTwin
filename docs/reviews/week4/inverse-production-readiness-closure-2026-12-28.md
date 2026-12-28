@@ -4,7 +4,7 @@
 **Review date:** 28 December 2026  
 **Status:** Not production-ready; inverse execution remains disabled by default.
 
-This review distinguishes backend work that can be implemented without scientific or deployment-owner decisions from items that require approved inputs or an executable deployment environment. No tests, training jobs, benchmark jobs, or runtime verification were run as part of this review.
+This review distinguishes backend work that can be implemented without scientific or deployment-owner decisions from items that require approved inputs or an executable deployment environment. The production data-route fail-closed guard has since been implemented and a CI test has been added; the CI run is pending. No inverse training job or frozen benchmark has been executed.
 
 ## 1. Runtime verification
 
@@ -41,9 +41,11 @@ Samarth/science owner must approve which airfoil formulation is used for the inv
 
 ## 4. Authentication and authorization
 
-**Finding:** no authentication middleware or user/tenant authorization dependency is registered in the current Starlette application. The inverse job list and detail routes return persisted request observations; forward run-history routes also expose persisted data. The routes are therefore unsuitable for exposure to an untrusted network.
+**Finding:** no identity provider or owner/tenant authorization is configured. The inverse job list and detail routes return persisted request observations; forward run-history routes also expose persisted data.
 
-**Status: BLOCKED — deployment identity decision required.** A shared static API key is not equivalent to per-user authorization and does not provide tenant isolation or an auditable identity. Before exposure, select the deployment identity provider and define roles/ownership rules. Enforce authentication and authorization on:
+**Mitigation implemented:** `ProductionDataAccessGuardMiddleware` now returns HTTP 503 (`AUTHENTICATION_NOT_CONFIGURED`) for `/api/v1/runs` and `/api/v1/inverse` in `prod`/`production` environments. Development and test environments retain their current behavior. This is a fail-closed deployment guard, not authentication, and it does not create user identities or tenant isolation.
+
+**Status: PARTIALLY MITIGATED — deployment identity decision still required.** A shared static API key is not equivalent to per-user authorization and does not provide tenant isolation or an auditable identity. Before enabling these routes in production, select the deployment identity provider and define roles/ownership rules. Enforce authentication and authorization on:
 - `POST /api/v1/inverse`
 - `GET /api/v1/inverse/jobs`
 - `GET /api/v1/inverse/jobs/{job_id}`
@@ -79,4 +81,4 @@ A successful run must meet numerical acceptance thresholds approved by the scien
 
 ## Release gate
 
-Inverse execution must remain disabled (`AEROTWIN_INVERSE_ENABLED=false`) until all six items have closure evidence. A successful CI run alone is insufficient. The current branch has not been runtime-verified by this review, and no tests or benchmark runs were started.
+Inverse execution must remain disabled (`AEROTWIN_INVERSE_ENABLED=false`) until all six items have closure evidence. A successful CI run alone is insufficient. The production guard has a dedicated test in `backend/tests/test_production_guard.py`; its GitHub Actions result must be checked before treating it as verified. The inverse trainer/API has not been runtime-smoke-tested, and no frozen benchmark has been executed.
