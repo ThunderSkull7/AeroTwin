@@ -53,6 +53,9 @@ Copy-Item .env.example .env
 | AEROTWIN_MODEL_PATH | unset | Checkpoint path, e.g. pinn/models/aerotwin_physical_benchmark.pth |
 | AEROTWIN_ALLOW_MOCK_FALLBACK | true | Whether mock fallback is permitted |
 | AEROTWIN_DEVICE | cpu | auto, cpu, or cuda |
+| AEROTWIN_INVERSE_ENABLED | false | Opt in to inverse PINN loading; keep false until the trainer source is merged and scientifically approved |
+| AEROTWIN_INVERSE_COLLOCATION_PATH | data/collocation/sample_collocation.npz | Mesh-validated collocation bundle |
+| AEROTWIN_INVERSE_COLLOCATION_COUNT | 1024 | PDE collocation sample count, 1–4096 |
 | AEROTWIN_DB_PATH | backend/data/aerotwin.db | Optional SQLite path; read by database layer |
 | VITE_API_BASE_URL | http://localhost:8000 | Frontend variable, not backend setting |
 
@@ -123,7 +126,7 @@ Inverse problem:
 - GET /api/v1/inverse/jobs
 - GET /api/v1/inverse/jobs/{job_id}
 
-Inverse request validation and persistence routes exist, but actual inverse-model execution remains unavailable until Shafi's agreed adapter interface is integrated. Expect HTTP 503 rather than a fabricated result.
+Inverse request validation, persistent job lifecycle, adapter boundary, and mesh-validated interior collocation sampler are implemented. The trainer is loaded only when AEROTWIN_INVERSE_ENABLED=true and pinn.inverse is importable. That trainer source is not yet present on the sairam integration branch, so keep the setting false; startup will leave the adapter unavailable and POST /api/v1/inverse returns HTTP 503 rather than fabricating a result. The current trainer interface only supplies sensor and PDE losses; BC/IC losses remain unconfigured and require scientific sign-off.
 
 ## Tests and profiling
 
@@ -158,6 +161,8 @@ python -m scripts.perf.stress_prediction_api --device cpu --batch-size 1000 --co
 - docs/api/prediction-contract.md
 - docs/api/model-serving.md
 - docs/api/inverse-problem-contract.md
+- docs/api/inverse-adapter-execution.md
+- docs/data-governance/collocation_sampling_design.md
 - docs/performance/prediction-profiling.md
 
 This guide describes the current backend implementation. It does not claim that browser integration, production network latency, or inverse PINN execution has been verified.
