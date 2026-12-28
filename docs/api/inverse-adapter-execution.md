@@ -1,8 +1,6 @@
 # Inverse backend adapter execution contract
 
-Status: backend execution boundary implemented; production trainer wiring
-blocked on approved collocation source and inverse trainer source availability
-on the backend integration ref.
+Status: backend execution boundary and geometry-aware interior sampler implemented. A compatible PyTorch inverse trainer is now present on `main` but is not yet integrated into `sairam`; scientific approval remains outstanding.
 
 ## Adapter contract
 
@@ -53,20 +51,16 @@ provide a durable background queue, cancellation, or request timeout.
 
 Production execution must remain disabled until all are supplied:
 
-- authoritative trainer callable/source and dependency set on the backend
-  integration ref,
+- owner confirmation and selective integration of the compatible trainer source currently present on `main` (`pinn/inverse.py`),
+- scientific approval of the trainer's dimensional loss scaling and weights,
+- an approved BC/IC policy and, if required, validated target-temperature data,
 - a validated geometry-aware collocation sampler,
 - approved decision on sensor/PDE/BC/IC loss availability and weighting,
 - epoch, observation, collocation and execution-time limits,
 - a decision on field-network initialization (fresh weights vs approved
   pretrained weights).
 
-The adapter does not fabricate BC/IC inputs. The current `sairam` branch has
-the model and loss modules but does not yet contain `pinn/inverse.py`; therefore
-the opt-in factory fails closed and leaves `inverse_model_adapter=None` until
-the authoritative inverse trainer is merged into the integration checkout.
-The collocation sampler itself is now implemented against the committed
-validated NPZ bundle.
+The adapter does not fabricate BC/IC inputs. The current `sairam` branch has the model and loss modules but does not contain `pinn/inverse.py`. A compatible trainer file is present on `main` (blob `8b0c810b0a2f2a68a0e403987eca3883cf916318`) and its callable/result shape statically matches the adapter. It has not been copied or cherry-picked into `sairam`, pending owner confirmation and scientific approval. The current factory therefore fails closed on `sairam` and leaves `inverse_model_adapter=None`. The collocation sampler itself is implemented against the committed validated NPZ bundle.
 
 ## Tests
 
@@ -87,8 +81,4 @@ AEROTWIN_INVERSE_COLLOCATION_PATH=data/collocation/sample_collocation.npz
 AEROTWIN_INVERSE_COLLOCATION_COUNT=1024
 ```
 
-Only set `AEROTWIN_INVERSE_ENABLED=true` after the authoritative trainer is
-present and scientific review has approved the trainer's physical residual
-scaling and sensor/PDE-only loss configuration. At present, enabling it on
-`sairam` still results in an unavailable adapter because `pinn.inverse` is
-not present on that branch.
+Only set `AEROTWIN_INVERSE_ENABLED=true` after the trainer has been selectively integrated into `sairam`, the scientific owner has approved dimensionless loss scaling/weights and BC/IC treatment, and runtime validation has been completed. Enabling it on the current `sairam` head still results in an unavailable adapter because `pinn.inverse` is not present on that branch.
