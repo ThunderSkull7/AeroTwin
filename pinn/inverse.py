@@ -242,25 +242,31 @@ def train_inverse_pinn(
         optimizer.zero_grad()
 
         pred_s = inv_model.predict_temperature_k(s_coords)
+        # Keep optimization terms dimensionless and comparable, following
+        # docs/mathematics/inverse_conductivity_formulation.md §2.3.
+        # Sensor temperatures are scaled by DELTA_T; the physical PDE
+        # residual [K/s] is converted to tau * r / DELTA_T.
         sensor_mse = F.mse_loss(pred_s, s_temps)
+        sensor_loss = sensor_mse / (DELTA_T**2)
 
         pde_res = compute_inverse_pde_residual_k_per_s(inv_model, c_coords)
         pde_residual_mse = torch.mean(pde_res**2)
+        pde_loss = pde_residual_mse * (DT / DELTA_T) ** 2
 
-        total_loss = w_sensor * sensor_mse + w_pde * pde_residual_mse
+        total_loss = w_sensor * sensor_loss + w_pde * pde_loss
 
         bc_error_val: float | None = None
         if b_coords is not None and b_temps is not None:
             pred_b = inv_model.predict_temperature_k(b_coords)
             bc_loss = F.mse_loss(pred_b, b_temps)
-            total_loss = total_loss + w_bc * bc_loss
+            total_loss = total_loss + w_bc * (bc_loss / (DELTA_T**2))
             bc_error_val = float(bc_loss.item())
 
         ic_error_val: float | None = None
         if i_coords is not None and i_temps is not None:
             pred_i = inv_model.predict_temperature_k(i_coords)
             ic_loss = F.mse_loss(pred_i, i_temps)
-            total_loss = total_loss + w_ic * ic_loss
+            total_loss = total_loss + w_ic * (ic_loss / (DELTA_T**2))
             ic_error_val = float(ic_loss.item())
 
         total_loss.backward()
