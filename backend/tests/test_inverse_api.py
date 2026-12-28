@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from backend.app.inference.inverse_adapter import InversePINNAdapter
+from backend.app.inference.inverse_worker import InverseExecutionTimeout
 
 from backend.app.core.config import Settings
 from backend.app.db.database import Database
@@ -150,6 +151,36 @@ class InverseApiTests(unittest.TestCase):
         self.assertEqual(kwargs["collocation_count"], 128)
         self.assertEqual(kwargs["device"], "cpu")
         self.assertEqual(kwargs["timeout_seconds"], 300)
+
+    def test_worker_timeout_returns_gateway_timeout_and_persists_failure(self):
+        class Sampler:
+            bundle_path = "/tmp/approved-collocation.npz"
+            count = 128
+
+        adapter = InversePINNAdapter(
+            trainer=lambda *args, **kwargs: {},
+            collocation_sampler=Sampler(),
+            device="cpu",
+        )
+        self.app.state.inverse_model_adapter = adapter
+        with patch(
+            "backend.app.api.inverse.run_isolated_inverse_estimate",
+            side_effect=InverseExecutionTimeout("worker deadline exceeded"),
+        ):
+            response = request_asgi(
+                self.app, "POST", "/api/v1/inverse", json_body=self.payload
+            )
+
+        self.assertEqual(response.status_code, 504)
+        self.assertEqual(
+            response.json()["error"]["code"], "INVERSE_EXECUTION_TIMEOUT"
+        )
+        jobs = self.repository.list_jobs()
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(jobs[0]["status"], "failed")
+        self.assertEqual(
+            jobs[0]["error"]["code"], "INVERSE_EXECUTION_TIMEOUT"
+        )
 
     def test_adapter_failure_is_persisted_as_failed_job(self):
         class FailingAdapter:
