@@ -105,6 +105,7 @@ Errors use:
 | 400 | BAD_REQUEST | Malformed JSON or invalid list limit |
 | 404 | NOT_FOUND | Requested job does not exist |
 | 422 | VALIDATION_ERROR | Request violates the inverse payload schema |
+| 429 | INVERSE_BUSY | Another inverse training operation is already running; retry later |
 | 503 | MODEL_UNAVAILABLE | Inverse model execution is not available |
 | 500 | INVERSE_EXECUTION_FAILED | Inverse training or result validation failed |
 
