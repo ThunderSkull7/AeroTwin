@@ -120,7 +120,10 @@ class InversePINNAdapter:
             return None
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise ValueError(f"Trainer result '{field}' must be a finite number.")
-        number = float(value)
+        try:
+            number = float(value)
+        except (OverflowError, ValueError):
+            raise ValueError(f"Trainer result '{field}' must be finite.") from None
         if not math.isfinite(number):
             raise ValueError(f"Trainer result '{field}' must be finite.")
         return number
@@ -143,6 +146,8 @@ class InversePINNAdapter:
         )
         if not 5.0 < k_value < 40.0:
             raise ValueError("Recovered thermal conductivity is outside (5.0, 40.0).")
+        if alpha_value <= 0:
+            raise ValueError("Recovered thermal diffusivity must be positive.")
 
         public_metrics = {
             name: cls._finite_number(metrics.get(name), name, allow_none=name in {"bc_error", "ic_error"})
