@@ -19,6 +19,8 @@ TEMPERATURE_BOUNDS_K = (200.0, 2000.0)
 CONDUCTIVITY_BOUNDS = (5.0, 40.0)
 DENSITY_KG_M3 = 8190.0
 SPECIFIC_HEAT_J_KG_K = 435.0
+MAX_INVERSE_OBSERVATIONS = 10_000
+MAX_INVERSE_EPOCHS = 5_000
 
 OBSERVATION_KEYS = frozenset(
     {"sensor_id", "x", "y", "z", "t", "sensor_temperature"}
@@ -89,6 +91,12 @@ def validate_inverse_payload(payload: Any) -> ValidatedInverseRequest:
         raise InversePayloadValidationError(
             "Field 'observations' must be a non-empty array.",
             details=[{"field": "observations", "reason": "must_be_non_empty_array"}],
+        )
+
+    if len(raw_observations) > MAX_INVERSE_OBSERVATIONS:
+        raise InversePayloadValidationError(
+            f"Field 'observations' cannot contain more than {MAX_INVERSE_OBSERVATIONS} records.",
+            details=[{"field": "observations", "reason": "exceeds_maximum", "maximum": str(MAX_INVERSE_OBSERVATIONS)}],
         )
 
     observations: list[dict[str, Any]] = []
@@ -176,10 +184,10 @@ def validate_inverse_payload(payload: Any) -> ValidatedInverseRequest:
         )
 
     epochs = config["epochs"]
-    if isinstance(epochs, bool) or not isinstance(epochs, int) or epochs <= 0:
+    if isinstance(epochs, bool) or not isinstance(epochs, int) or not 1 <= epochs <= MAX_INVERSE_EPOCHS:
         raise InversePayloadValidationError(
-            "Field 'config.epochs' must be a positive integer.",
-            details=[{"field": "config.epochs", "reason": "must_be_positive_integer"}],
+            f"Field 'config.epochs' must be an integer between 1 and {MAX_INVERSE_EPOCHS}.",
+            details=[{"field": "config.epochs", "reason": "out_of_bounds", "minimum": "1", "maximum": str(MAX_INVERSE_EPOCHS)}],
         )
 
     return ValidatedInverseRequest(
