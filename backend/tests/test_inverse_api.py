@@ -56,19 +56,73 @@ class InverseApiTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 400)
                 self.assertEqual(response.json()["error"]["code"], "BAD_REQUEST")
 
-    def test_configured_adapter_is_not_called_before_interface_is_defined(self):
-        class UnexpectedAdapter:
-            def __getattr__(self, name):
-                raise AssertionError(f"Unexpected adapter method access: {name}")
+    def test_adapter_not_ready_returns_503_without_creating_job(self):
+        class UnreadyAdapter:
+            def status(self):
+                return {"ready": False, "reason": "collocation source not configured"}
 
-        self.app.state.inverse_model_adapter = UnexpectedAdapter()
+            def estimate(self, observations, config):
+                raise AssertionError("Unready adapter must not execute")
+
+        self.app.state.inverse_model_adapter = UnreadyAdapter()
         response = request_asgi(
             self.app, "POST", "/api/v1/inverse", json_body=self.payload
         )
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.json()["error"]["code"], "MODEL_UNAVAILABLE")
-        self.assertIn("execution interface", response.json()["error"]["message"])
         self.assertEqual(self.repository.list_jobs(), [])
+
+    def test_configured_adapter_completes_and_persists_inverse_job(self):
+        class ReadyAdapter:
+            def status(self):
+                return {"ready": True, "mode": "real"}
+
+            def estimate(self, observations, config):
+                self.assertions = (observations, config)
+                return {
+                    "recovered_parameters": {
+                        "thermal_conductivity": 11.4,
+                        "thermal_diffusivity": 3.199865268830786e-6,
+                    },
+                    "metrics": {
+                        "sensor_mse": 0.1,
+                        "pde_residual_mse": 0.01,
+                        "bc_error": None,
+                        "ic_error": None,
+                    },
+                    "epochs_completed": 1000,
+                    "model_mode": "real",
+                }
+
+        self.app.state.inverse_model_adapter = ReadyAdapter()
+        response = request_asgi(
+            self.app, "POST", "/api/v1/inverse", json_body=self.payload
+        )
+        self.assertEqual(response.status_code, 200)
+        job = response.json()["job"]
+        self.assertEqual(job["status"], "completed")
+        self.assertAlmostEqual(
+            job["result"]["recovered_parameters"]["thermal_conductivity"], 11.4
+        )
+        self.assertEqual(self.repository.get_job(job["job_id"])["status"], "completed")
+
+    def test_adapter_failure_is_persisted_as_failed_job(self):
+        class FailingAdapter:
+            def status(self):
+                return {"ready": True}
+
+            def estimate(self, observations, config):
+                raise RuntimeError("training exploded")
+
+        self.app.state.inverse_model_adapter = FailingAdapter()
+        response = request_asgi(
+            self.app, "POST", "/api/v1/inverse", json_body=self.payload
+        )
+        self.assertEqual(response.status_code, 500)
+        jobs = self.repository.list_jobs()
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(jobs[0]["status"], "failed")
+        self.assertEqual(jobs[0]["error"]["code"], "INVERSE_EXECUTION_FAILED")
 
     def test_submit_invalid_request_returns_validation_error(self):
         payload = {**self.payload, "unexpected": True}
