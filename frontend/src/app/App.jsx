@@ -1,5 +1,9 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import TemperatureChart from '../features/analytics/TemperatureChart'
+import ComparisonChart from '../features/analytics/ComparisonChart'
+import { buildComparisonDatasetsFromAudits } from '../features/analytics/comparisonData.js'
+import timeseriesAudit from '../../../docs/audits/timeseries_bounds_check.json'
+import week2ReferenceAudit from '../../../docs/audits/week2_reference_comparison.json'
 import {
   DEFAULT_CHART_CONFIG,
   SIMULATION_TIME_MAX_S,
@@ -158,6 +162,16 @@ export default function App() {
   const [snapToSurface, setSnapToSurface] = useState(true)
   const [snapNotice, setSnapNotice] = useState('')
   const [pickedPreviewPoint, setPickedPreviewPoint] = useState(null)
+  const [comparisonKey, setComparisonKey] = useState('interior_centroid')
+
+  const comparisonDatasets = useMemo(
+    () =>
+      buildComparisonDatasetsFromAudits({
+        timeseriesAudit,
+        week2Audit: week2ReferenceAudit,
+      }),
+    [],
+  )
 
   const inputSurfaceCheck = useMemo(() => {
     if (!meshPositions) return null
@@ -274,10 +288,14 @@ export default function App() {
   }, [])
 
   function updateInput(event) {
+    const fieldName = event.target.name
     setSnapNotice('')
+    if (fieldName === 'x' || fieldName === 'y' || fieldName === 'z') {
+      setPickedPreviewPoint(null)
+    }
     setInput((previous) => ({
       ...previous,
-      [event.target.name]: event.target.value,
+      [fieldName]: event.target.value,
     }))
   }
 
@@ -956,6 +974,18 @@ export default function App() {
             </div>
           </div>
         </section>
+
+        <ComparisonChart
+          datasets={comparisonDatasets}
+          selectedKey={comparisonKey}
+          onSelectKey={setComparisonKey}
+          activeTimeS={playbackTime}
+          currentFormCoords={{
+            x: input.x,
+            y: input.y,
+            z: input.z,
+          }}
+        />
 
         <section className="panel history-card">
           <div className="panel-heading">
