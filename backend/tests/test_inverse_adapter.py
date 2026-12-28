@@ -5,6 +5,7 @@ import math
 import unittest
 
 from backend.app.inference.inverse_adapter import (
+    InverseAdapterBusy,
     InverseAdapterUnavailable,
     InversePINNAdapter,
     build_inverse_adapter,
@@ -38,6 +39,26 @@ class InversePINNAdapterTests(unittest.TestCase):
             collocation_sampler=None,
         )
         self.assertFalse(adapter.status()["ready"])
+
+    def test_overlapping_training_request_is_rejected_without_waiting(self):
+        try:
+            import torch  # noqa: F401
+        except ImportError:
+            self.skipTest("PyTorch is not installed in this test environment")
+
+        adapter = InversePINNAdapter(
+            trainer=lambda *args, **kwargs: {},
+            collocation_sampler=lambda observations, *, device: [[-0.03, 0.015, 0.01, 2.5]],
+        )
+        adapter._training_lock.acquire()
+        try:
+            with self.assertRaises(InverseAdapterBusy):
+                adapter.estimate(
+                    [{"x": -0.03, "y": 0.015, "z": 0.01, "t": 2.5, "sensor_temperature": 850.0}],
+                    {"initial_k": 20.0, "epochs": 1},
+                )
+        finally:
+            adapter._training_lock.release()
 
     def test_unconfigured_adapter_refuses_execution(self):
         adapter = InversePINNAdapter(trainer=None, collocation_sampler=None)
