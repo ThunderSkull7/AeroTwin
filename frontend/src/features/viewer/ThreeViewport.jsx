@@ -108,6 +108,7 @@ export default function ThreeViewport({
   probePoint = null,
   onMeshLoaded,
   onSelectBladePoint,
+  onInferenceLatency,
   onTemperatureRangeChange,
   onPlaybackStateChange,
 }) {
@@ -130,6 +131,7 @@ export default function ThreeViewport({
   const colorScaleModeRef = useRef(colorScaleMode)
   const onMeshLoadedRef = useRef(onMeshLoaded)
   const onSelectBladePointRef = useRef(onSelectBladePoint)
+  const onInferenceLatencyRef = useRef(onInferenceLatency)
   const onTemperatureRangeChangeRef = useRef(onTemperatureRangeChange)
   const onPlaybackStateChangeRef = useRef(onPlaybackStateChange)
 
@@ -150,6 +152,10 @@ export default function ThreeViewport({
   useEffect(() => {
     onSelectBladePointRef.current = onSelectBladePoint
   }, [onSelectBladePoint])
+
+  useEffect(() => {
+    onInferenceLatencyRef.current = onInferenceLatency
+  }, [onInferenceLatency])
 
   useEffect(() => {
     onTemperatureRangeChangeRef.current = onTemperatureRangeChange
@@ -657,6 +663,7 @@ export default function ThreeViewport({
           coordinates[i] = { x: base.x, y: base.y, z: base.z, t: requestedTime }
         }
 
+        const inferStartedAt = performance.now()
         const { temperatures: uniqueTemperatures } =
           await predictMeshTemperaturesInBatches({
             coordinates,
@@ -669,6 +676,7 @@ export default function ThreeViewport({
           })
 
         if (disposed) return
+        onInferenceLatencyRef.current?.(performance.now() - inferStartedAt)
 
         const temperatures = expandUniqueTemperatures(
           uniqueTemperatures,

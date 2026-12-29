@@ -9,8 +9,10 @@ import './TimePlaybackBar.css'
 
 export default function TimePlaybackBar({
   selectedTimeS,
+  isPlaying = false,
   viewerStatus = 'loading',
   viewerError = '',
+  onTogglePlay,
   onChangeTime,
 }) {
   const safeSelected = clampPlaybackTime(selectedTimeS)
@@ -20,6 +22,17 @@ export default function TimePlaybackBar({
   return (
     <div className="playback-bar" aria-label="Time-series playback control">
       <div className="playback-bar__row">
+        <button
+          type="button"
+          className={`playback-bar__play${isPlaying ? ' playback-bar__play--active' : ''}`}
+          aria-label={isPlaying ? 'Pause time series' : 'Play time series'}
+          aria-pressed={isPlaying}
+          onClick={onTogglePlay}
+          disabled={isError && !isPlaying}
+        >
+          {isPlaying ? 'Pause' : 'Play'}
+        </button>
+
         <label className="playback-bar__time" htmlFor="aerotwin-time-slider">
           t = {formatTimeSeconds(safeSelected)}
         </label>

@@ -11,8 +11,45 @@
 .playback-bar__row {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   flex-wrap: wrap;
+}
+
+.playback-bar__play {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  min-width: 62px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: #FFFDF9;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out;
+}
+
+.playback-bar__play:hover:not(:disabled) {
+  border-color: #B87550;
+}
+
+.playback-bar__play--active {
+  background: #7B4E34;
+  border-color: #7B4E34;
+  color: #FFFDF9;
+}
+
+.playback-bar__play:focus-visible {
+  outline: 2px solid #B87550;
+  outline-offset: 2px;
+}
+
+.playback-bar__play:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .playback-bar__time {
@@ -22,12 +59,12 @@
   font-variant-numeric: tabular-nums;
   color: var(--text);
   white-space: nowrap;
-  min-width: 68px;
+  min-width: 64px;
 }
 
 .playback-bar__slider-row {
   flex: 1;
-  min-width: 180px;
+  min-width: 160px;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
