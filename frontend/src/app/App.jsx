@@ -579,7 +579,7 @@ export default function App() {
   const model = health?.model
   const chartCoords = activePointResult?.coordinates
   const chartSubtitle = chartCoords
-    ? `Temperature vs time at (${chartCoords.x}, ${chartCoords.y}, ${chartCoords.z})`
+    ? `Temperature vs time at (${chartCoords.x}, ${chartCoords.y}, ${chartCoords.z}) m`
     : '0–10 s temperature curve at selected point'
 
   const resultMetaParts = []
@@ -592,7 +592,7 @@ export default function App() {
     }
     if (activePointResult.coordinates) {
       const c = activePointResult.coordinates
-      resultMetaParts.push(`X: ${c.x}, Y: ${c.y}, Z: ${c.z}`)
+      resultMetaParts.push(`X: ${c.x}, Y: ${c.y}, Z: ${c.z} m`)
       resultMetaParts.push(`t = ${c.t} s`)
     }
   }
@@ -1014,10 +1014,10 @@ export default function App() {
                 <span>ID</span>
                 <span>Label</span>
                 <span>Temperature</span>
-                <span>Coordinates (X, Y, Z)</span>
+                <span>Coordinates (X, Y, Z) [m]</span>
                 <span>Time</span>
                 <span>Latency</span>
-                <span style={{ textAlign: 'right' }}>Action</span>
+                <span className="history-cell--action">Action</span>
               </div>
               {history.map((run) => {
                 const firstPred = run.predictions?.[0]

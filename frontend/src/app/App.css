@@ -87,9 +87,9 @@
 }
 
 .tag.warning {
-  background: var(--accent-tint);
-  color: var(--accent-text);
-  border: 1px solid var(--accent-border);
+  background: var(--warning-tint);
+  color: var(--warning);
+  border: 1px solid var(--warning-border);
 }
 
 .status-dot {
@@ -749,6 +749,12 @@ footer {
 
   .dashboard {
     padding: 20px 14px;
+  }
+}
+
+@media (max-width: 640px) {
+  .result-surface-flag {
+    justify-content: flex-start;
   }
 }
 

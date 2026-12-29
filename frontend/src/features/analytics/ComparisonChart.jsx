@@ -178,10 +178,12 @@ export default function ComparisonChart({
           legend: {
             orientation: 'h',
             x: 0,
-            y: 1.15,
+            xanchor: 'left',
+            y: 1.02,
+            yanchor: 'bottom',
             font: { color: themeColors.text, size: 12 },
           },
-          margin: { l: 58, r: 20, t: 32, b: 48 },
+          margin: { l: 58, r: 20, t: 44, b: 48 },
           paper_bgcolor: 'transparent',
           plot_bgcolor: 'transparent',
           font: { color: themeColors.text, size: 12 },
@@ -289,6 +291,7 @@ export default function ComparisonChart({
   return (
     <SectionPanel
       id="comparison-chart"
+      eyebrow="BENCHMARK VERIFICATION"
       title="PINN vs. Analytical Reference"
       subtitle={subtitle}
       status={badge ? badge.label : null}

@@ -3,6 +3,7 @@ import './components.css'
 
 export default function SectionPanel({
   id,
+  eyebrow = null,
   title,
   subtitle,
   status = 'Unavailable',
@@ -21,6 +22,7 @@ export default function SectionPanel({
     >
       <div className="panel-header">
         <div>
+          {eyebrow && <span className="eyebrow">{eyebrow}</span>}
           <h2 id={headingId} className="panel-title">
             {title}
           </h2>

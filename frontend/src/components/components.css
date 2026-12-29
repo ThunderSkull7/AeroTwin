@@ -59,15 +59,17 @@
 }
 
 .panel-title {
-  margin: 0;
+  margin: 4px 0 0;
   font-size: 18px;
   font-weight: 600;
+  line-height: 1.3;
   color: var(--text);
 }
 
 .panel-subtitle {
   margin: 4px 0 0;
   font-size: 13px;
+  line-height: 1.45;
   color: var(--muted);
 }
 

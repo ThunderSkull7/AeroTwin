@@ -16,37 +16,6 @@
   gap: 8px 12px;
 }
 
-.playback-bar__controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.playback-bar__source-toggle {
-  display: inline-flex;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-full);
-  overflow: hidden;
-  background: var(--surface);
-}
-
-.playback-bar__source-btn {
-  appearance: none;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-
-.playback-bar__source-btn--active {
-  background: var(--accent-tint);
-  color: var(--accent-text);
-}
-
 .playback-bar__mock-summary {
   display: flex;
   flex-wrap: wrap;

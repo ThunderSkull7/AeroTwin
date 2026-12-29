@@ -147,56 +147,6 @@
   transition: width 120ms ease-out;
 }
 
-.temperature-legend {
-  position: absolute;
-  top: 0.75rem;
-  left: 0.75rem;
-  z-index: 2;
-  width: 196px;
-  padding: 0.65rem 0.75rem;
-  color: var(--viewport-text);
-  font-size: 12px;
-  background: var(--viewport-surface);
-  border: 1px solid var(--viewport-border);
-  border-radius: var(--radius-md);
-}
-
-.legend-heading {
-  margin-bottom: 0.45rem;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--viewport-muted);
-}
-
-.legend-gradient {
-  height: 10px;
-  border-radius: var(--radius-full);
-  border: 1px solid var(--viewport-border);
-}
-
-.legend-values {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 0.35rem;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  color: var(--viewport-text);
-}
-
-.legend-range {
-  margin-top: 0.45rem;
-  padding-top: 0.4rem;
-  border-top: 1px solid var(--viewport-border);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--viewport-muted);
-  line-height: 1.4;
-}
-
 @media (max-width: 1024px) {
   .three-viewport-wrapper,
   .three-viewport-canvas {
@@ -209,15 +159,9 @@
   .three-viewport-canvas {
     min-height: 300px;
   }
-
-  .temperature-legend {
-    width: 160px;
-    font-size: 11px;
-  }
 }
 
 @media (max-width: 520px) {
-  .temperature-legend,
   .three-viewport-hint {
     display: none;
   }
