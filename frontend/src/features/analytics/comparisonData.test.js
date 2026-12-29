@@ -198,6 +198,10 @@ test('repository audit JSON artifacts produce valid paired datasets with honest 
     assert.equal(validated.points[0].t, 0)
     assert.equal(validated.points[10].t, 10)
   }
-  assert.ok(bundle.verifiedGridMetrics.length >= 6)
+  assert.equal(bundle.verifiedGridMetrics.length, 4)
+  assert.deepEqual(
+    bundle.verifiedGridMetrics.map((m) => m.key),
+    ['mae_k', 'rmse_k', 'rel_l2_total', 'pde_residual_mse_k2_s2'],
+  )
   assert.equal(bundle.heldOutCount, 13182)
 })

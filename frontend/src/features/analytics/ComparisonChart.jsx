@@ -3,7 +3,6 @@ import EmptyState from '../../components/EmptyState'
 import SectionPanel from '../../components/SectionPanel'
 import StatusBadge from '../../components/StatusBadge'
 import {
-  BENCHMARK_PROVENANCE_LABEL,
   COMPARISON_SERIES_STYLES,
   buildComparisonRenderSignature,
   findComparisonTimestep,
@@ -21,7 +20,6 @@ export default function ComparisonChart({
   selectedKey,
   onSelectKey,
   activeTimeS = null,
-  currentFormCoords = null,
   status = 'ready',
   errorMessage = '',
 }) {
@@ -33,26 +31,14 @@ export default function ComparisonChart({
   const [plotError, setPlotError] = useState(null)
 
   const activeDataset = useMemo(() => {
-    if (!datasets || selectedKey === 'current_point') return null
+    if (!datasets) return null
     return datasets[selectedKey] || null
   }, [datasets, selectedKey])
 
-  const validation = useMemo(() => {
-    if (selectedKey === 'current_point') {
-      const coordLabel = currentFormCoords
-        ? `(${currentFormCoords.x}, ${currentFormCoords.y}, ${currentFormCoords.z}) m`
-        : 'the current form coordinate'
-      return {
-        status: 'unavailable',
-        valid: false,
-        points: [],
-        omittedCount: 0,
-        yRange: null,
-        reason: `No approved analytical reference endpoint exists for arbitrary user-picked coordinate ${coordLabel}. Select Blade Centroid or BBox Midpoint to inspect the audited Week 2/3 benchmark comparison.`,
-      }
-    }
-    return validateComparisonDataset(activeDataset)
-  }, [selectedKey, activeDataset, currentFormCoords])
+  const validation = useMemo(
+    () => validateComparisonDataset(activeDataset),
+    [activeDataset],
+  )
 
   const view = useMemo(
     () =>
@@ -271,7 +257,7 @@ export default function ComparisonChart({
 
   const subtitle = activeDataset
     ? `${activeDataset.label} · ${activeDataset.locationLabel} · 0–10 s`
-    : 'User-selected coordinate · Reference endpoint unavailable'
+    : '0–10 s'
 
   const headerReadout = activeSample
     ? `t = ${activeSample.t} s · PINN ${activeSample.pinnK.toFixed(2)} K · Ref ${activeSample.referenceK.toFixed(2)} K (Δ ${activeSample.diffK >= 0 ? '+' : ''}${activeSample.diffK.toFixed(2)} K)`
@@ -291,7 +277,6 @@ export default function ComparisonChart({
   return (
     <SectionPanel
       id="comparison-chart"
-      eyebrow="BENCHMARK VERIFICATION"
       title="PINN vs. Analytical Reference"
       subtitle={subtitle}
       status={badge ? badge.label : null}
@@ -312,7 +297,6 @@ export default function ComparisonChart({
           {[
             { id: 'interior_centroid', label: 'Blade Centroid' },
             { id: 'bbox_midpoint', label: 'BBox Midpoint' },
-            { id: 'current_point', label: 'Current Form Point' },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -373,12 +357,7 @@ export default function ComparisonChart({
       )}
 
       <p className="comparison-provenance">
-        {BENCHMARK_PROVENANCE_LABEL}. Checkpoint:{' '}
-        <code>{activeDataset?.checkpoint || 'pinn/models/aerotwin_physical_benchmark.pth'}</code>
-        {activeDataset?.epochs ? ` (${activeDataset.epochs} epochs)` : ''}. Series source:{' '}
-        <code>docs/audits/timeseries_bounds_check.json</code>; held-out grid metrics:{' '}
-        <code>docs/audits/week2_reference_comparison.json</code> (13,182 pts). Separate metric
-        categories are never blended.
+        Analytical 3D heat-equation reference (not CFD). Evaluated on 13,182 held-out points.
       </p>
     </SectionPanel>
   )

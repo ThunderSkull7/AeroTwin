@@ -5,7 +5,6 @@ import './Analytics.css'
 
 export default function ChartContainer({
   id = 'analytics-chart',
-  eyebrow = 'TIME SERIES',
   title,
   subtitle,
   isEmpty = false,
@@ -31,7 +30,6 @@ export default function ChartContainer({
   return (
     <SectionPanel
       id={id}
-      eyebrow={eyebrow}
       title={title}
       subtitle={subtitle}
       status={statusBadge ? statusBadge.label : null}

@@ -768,21 +768,23 @@ export default function ThreeViewport({
         </div>
       )}
 
-      <div
-        className={`three-viewport-overlay three-viewport-overlay--${status}`}
-        role="status"
-        aria-live="polite"
-      >
-        {message}
-        {status === 'loading' && (
-          <div className="temperature-progress">
-            <div
-              className="temperature-progress-fill"
-              style={{ width: `${progress}%` }}
-            />
-          </div>
-        )}
-      </div>
+      {status !== 'ready' && (
+        <div
+          className={`three-viewport-overlay three-viewport-overlay--${status}`}
+          role="status"
+          aria-live="polite"
+        >
+          {status === 'loading' ? 'Loading temperatures…' : message}
+          {status === 'loading' && (
+            <div className="temperature-progress">
+              <div
+                className="temperature-progress-fill"
+                style={{ width: `${progress}%` }}
+              />
+            </div>
+          )}
+        </div>
+      )}
 
       {hasMesh && (
         <span className="three-viewport-hint" aria-hidden="true">
