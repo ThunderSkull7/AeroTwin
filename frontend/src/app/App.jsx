@@ -53,6 +53,13 @@ const MOCK_DATASETS = {
 const API_URL = getApiBaseUrl()
 const PLAYBACK_INTERVAL_MS = 1200
 
+const INPUT_BOUNDS = Object.freeze({
+  x: { min: -0.067045, max: 0.001, hint: '−0.067 to 0.001 m' },
+  y: { min: -0.000997, max: 0.038, hint: '−0.001 to 0.038 m' },
+  z: { min: 0, max: 0.02, hint: '0 to 0.020 m' },
+  t: { min: SIMULATION_TIME_MIN_S, max: SIMULATION_TIME_MAX_S, hint: '0 to 10 s' },
+})
+
 function roundCoord6(value) {
   return Math.round(value * 1e6) / 1e6 || 0
 }
@@ -757,23 +764,32 @@ export default function App() {
                 </label>
 
                 <div className="input-grid">
-                  {Object.entries(input).map(([key, value]) => (
-                    <label className="field field--mono" key={key}>
-                      <span>
-                        {key.toUpperCase()} {key === 't' ? '(s)' : '(m)'}
-                      </span>
-                      <input
-                        type="number"
-                        step="any"
-                        min={key === 't' ? SIMULATION_TIME_MIN_S : undefined}
-                        max={key === 't' ? SIMULATION_TIME_MAX_S : undefined}
-                        name={key}
-                        value={value}
-                        onChange={updateInput}
-                        required
-                      />
-                    </label>
-                  ))}
+                  {Object.entries(input).map(([key, value]) => {
+                    const bounds = INPUT_BOUNDS[key]
+                    return (
+                      <label className="field field--mono" key={key}>
+                        <span>
+                          {key.toUpperCase()} {key === 't' ? '(s)' : '(m)'}
+                        </span>
+                        <input
+                          type="number"
+                          step="any"
+                          min={bounds?.min}
+                          max={bounds?.max}
+                          name={key}
+                          value={value}
+                          onChange={updateInput}
+                          aria-describedby={`hint-${key}`}
+                          required
+                        />
+                        {bounds?.hint && (
+                          <span id={`hint-${key}`} className="field-hint">
+                            {bounds.hint}
+                          </span>
+                        )}
+                      </label>
+                    )
+                  })}
                 </div>
 
                 <div className="surface-controls">
