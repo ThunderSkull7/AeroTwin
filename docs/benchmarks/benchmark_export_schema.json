@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "schema_version": "1.0",
+  "owner": "Samarth (samarth branch)",
+  "day": "Week 4, Day 23",
+  "description": "Machine-readable export contract for AeroTwin Week 4 PINN vs. analytical heat-equation reference JSON/CSV benchmark reports (`results/benchmarks/pinn_vs_reference_metrics.{json,csv}`).",
+  "required_top_level_fields": [
+    "schema_version",
+    "benchmark_label",
+    "benchmark_label_notice",
+    "validation_npz_sha256",
+    "frozen_seed",
+    "generated_at_utc",
+    "models"
+  ],
+  "constants": {
+    "benchmark_label": "analytical_heat_benchmark_not_cfd",
+    "temperature_unit": "K",
+    "time_unit": "s",
+    "conductivity_unit": "W/(m*K)",
+    "validity_limits_k": [200.0, 2000.0],
+    "thermal_color_scale_k": [300.0, 1300.0],
+    "timestamps_s": [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0],
+    "approved_series_labels": {
+      "pinn": "PINN Prediction",
+      "reference": "Analytical Reference",
+      "sensor": "Sensor T (K)"
+    }
+  },
+  "model_entry_schema": {
+    "required": [
+      "model_id",
+      "label",
+      "device",
+      "backend_engine",
+      "checkpoint_path",
+      "accuracy_metrics",
+      "inverse_metrics",
+      "performance_metrics",
+      "per_timestep_series",
+      "probe_curves",
+      "frontend_comparison_datasets"
+    ],
+    "accuracy_metrics_fields": [
+      "sensor_mse_k2",
+      "sensor_mae_k",
+      "pde_residual_mse_k2_s2",
+      "pde_residual_rms_k_s",
+      "pde_residual_norm_s2",
+      "pde_residual_dimless",
+      "interior_mae_k",
+      "interior_rmse_k",
+      "interior_max_k",
+      "bc_mse_k2",
+      "bc_mae_k",
+      "bc_rmse_k",
+      "bc_max_k",
+      "bc_regions",
+      "ic_mse_k2",
+      "ic_mae_k",
+      "ic_rmse_k",
+      "ic_max_k",
+      "reference_mse_k2",
+      "reference_mae_k",
+      "reference_rmse_k",
+      "reference_max_k",
+      "rel_l2_total",
+      "rel_l2_perturbation",
+      "mesh_mae_k",
+      "mesh_rmse_k",
+      "mesh_max_k",
+      "below_800k_count",
+      "violations_300_1300"
+    ],
+    "inverse_metrics_fields": [
+      "k_true_w_mk",
+      "k_hat_w_mk",
+      "k_abs_err_w_mk",
+      "k_rel_err_pct"
+    ],
+    "performance_metrics_fields": [
+      "warmup_repeats",
+      "timed_repeats",
+      "model_load_ms_once",
+      "peak_vram_allocated_mb",
+      "peak_vram_reserved_mb",
+      "rss_delta_mb",
+      "batch_latencies"
+    ]
+  },
+  "csv_schema": {
+    "leading_comment": "# benchmark_label=analytical_heat_benchmark_not_cfd",
+    "columns": [
+      "model_id",
+      "device",
+      "t_s",
+      "reference_mae_k",
+      "reference_rmse_k",
+      "reference_max_k",
+      "pde_residual_mse_k2_s2",
+      "bc_mae_k",
+      "ic_mae_k",
+      "probe_centroid_pred_k",
+      "probe_centroid_exact_k",
+      "batch_2360_median_ms",
+      "peak_vram_mb",
+      "benchmark_label"
+    ]
+  }
+}

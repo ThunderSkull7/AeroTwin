@@ -1,0 +1,13 @@
+# benchmark_label=analytical_heat_benchmark_not_cfd
+model_id,device,t_s,reference_mae_k,reference_rmse_k,reference_max_k,pde_residual_mse_k2_s2,bc_mae_k,ic_mae_k,probe_centroid_pred_k,probe_centroid_exact_k,batch_2360_median_ms,peak_vram_mb,benchmark_label
+week2_forward_100ep,cpu,0.0,9.421225,11.393187,30.319216,10.686467,4.185602,8.085638,1004.1863,1017.2627,0.3653,0.0,analytical_heat_benchmark_not_cfd
+week2_forward_100ep,cpu,1.0,6.661675,8.555752,31.019373,10.686467,4.185602,8.085638,992.1683,995.3058,0.3653,0.0,analytical_heat_benchmark_not_cfd
+week2_forward_100ep,cpu,2.0,5.100452,7.019123,30.821586,10.686467,4.185602,8.085638,979.6509,975.5678,0.3653,0.0,analytical_heat_benchmark_not_cfd
+week2_forward_100ep,cpu,3.0,4.47032,6.351128,29.742612,10.686467,4.185602,8.085638,966.7815,957.8247,0.3653,0.0,analytical_heat_benchmark_not_cfd
+week2_forward_100ep,cpu,4.0,4.113012,5.984858,27.83479,10.686467,4.185602,8.085638,953.6879,941.8746,0.3653,0.0,analytical_heat_benchmark_not_cfd
+week2_forward_100ep,cpu,5.0,3.810056,5.55524,25.188668,10.686467,4.185602,8.085638,940.4629,927.5366,0.3653,0.0,analytical_heat_benchmark_not_cfd
+week2_forward_100ep,cpu,6.0,3.489415,4.968506,23.073868,10.686467,4.185602,8.085638,927.1511,914.6475,0.3653,0.0,analytical_heat_benchmark_not_cfd
+week2_forward_100ep,cpu,7.0,3.2078,4.334759,19.843149,10.686467,4.185602,8.085638,913.7437,903.061,0.3653,0.0,analytical_heat_benchmark_not_cfd
+week2_forward_100ep,cpu,8.0,3.051861,3.918461,15.671132,10.686467,4.185602,8.085638,900.1812,892.6455,0.3653,0.0,analytical_heat_benchmark_not_cfd
+week2_forward_100ep,cpu,9.0,3.233811,4.038971,12.273228,10.686467,4.185602,8.085638,886.3658,883.2826,0.3653,0.0,analytical_heat_benchmark_not_cfd
+week2_forward_100ep,cpu,10.0,4.042926,4.840131,13.092134,10.686467,4.185602,8.085638,872.1809,874.8659,0.3653,0.0,analytical_heat_benchmark_not_cfd

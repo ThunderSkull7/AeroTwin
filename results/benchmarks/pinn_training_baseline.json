@@ -1,0 +1,40 @@
+{
+  "schema_version": "1.0",
+  "benchmark_label": "analytical_heat_benchmark_not_cfd",
+  "generated_at_utc": "2026-12-30T02:56:15.371948+00:00",
+  "hardware": {
+    "python_version": "3.12.10",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "cpu_count": 16,
+    "torch_version": "2.15.0+cpu",
+    "cuda_available": false,
+    "cuda_device_name": null,
+    "cuda_total_vram_gb": null,
+    "selected_device": "cpu",
+    "vram_budget_gb": 6.0
+  },
+  "amp_enabled": false,
+  "collocation_chunk_size": 2048,
+  "baseline_run": {
+    "batch_size_interior": 1024,
+    "batch_size_bc": 256,
+    "batch_size_ic": 256,
+    "epochs": 20,
+    "wall_clock_s": 0.2488,
+    "ms_per_epoch": 12.44,
+    "interior_pts_per_s": 82321.2,
+    "python_traced_peak_mb": 0.028,
+    "peak_vram_allocated_mb": null,
+    "peak_vram_reserved_mb": null,
+    "separated_final_losses": {
+      "data_loss_norm_mse": 0.008413669653236866,
+      "pde_residual_loss_norm_s2": 8.490235632052645e-05,
+      "bc_loss_norm_mse": 0.005972780287265778,
+      "ic_loss_norm_mse": 0.01706891693174839,
+      "weighted_total_loss": 0.031540267169475555
+    },
+    "val_grid_reference_mae_k": 29.0345,
+    "val_grid_reference_rmse_k": 37.5317
+  },
+  "note": "Measured on real local hardware against analytical rectangular-domain heat benchmark (not CFD). GPU/VRAM fields are null when running on CPU."
+}

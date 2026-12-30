@@ -1,0 +1,61 @@
+{
+  "schema_version": "1.0",
+  "generated_at_utc": "2026-12-30T02:58:08.795957+00:00",
+  "checkpoint": "aerotwin_physical_benchmark.pth",
+  "device": "cpu",
+  "model_version": "physical-benchmark-v2",
+  "concurrent_scenarios": [
+    {
+      "batch_size": 2360,
+      "concurrency": 1,
+      "total_requests": 24,
+      "errors": 0,
+      "wall_clock_s": 0.3993,
+      "requests_per_s": 60.1,
+      "points_per_s": 141832.1,
+      "python_traced_peak_mb": 0.335,
+      "min_ms": 12.095,
+      "p50_ms": 14.712,
+      "p95_ms": 16.855,
+      "p99_ms": 17.52,
+      "max_ms": 17.717
+    },
+    {
+      "batch_size": 2360,
+      "concurrency": 2,
+      "total_requests": 24,
+      "errors": 0,
+      "wall_clock_s": 0.4368,
+      "requests_per_s": 54.94,
+      "points_per_s": 129660.1,
+      "python_traced_peak_mb": 0.33,
+      "min_ms": 15.678,
+      "p50_ms": 31.908,
+      "p95_ms": 59.713,
+      "p99_ms": 65.005,
+      "max_ms": 65.17
+    },
+    {
+      "batch_size": 2360,
+      "concurrency": 4,
+      "total_requests": 24,
+      "errors": 0,
+      "wall_clock_s": 0.409,
+      "requests_per_s": 58.67,
+      "points_per_s": 138471.7,
+      "python_traced_peak_mb": 0.335,
+      "min_ms": 16.037,
+      "p50_ms": 65.059,
+      "p95_ms": 68.805,
+      "p99_ms": 69.623,
+      "max_ms": 69.82
+    }
+  ],
+  "max_batch_check": {
+    "batch_size": 20000,
+    "latency_ms": 137.738,
+    "throughput_pts_per_s": 145203.6,
+    "python_traced_peak_mb": 1.895,
+    "errors": 0
+  }
+}

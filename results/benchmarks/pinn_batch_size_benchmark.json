@@ -1,0 +1,106 @@
+{
+  "schema_version": "1.0",
+  "benchmark_label": "analytical_heat_benchmark_not_cfd",
+  "generated_at_utc": "2026-12-30T02:56:15.371948+00:00",
+  "hardware": {
+    "python_version": "3.12.10",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "cpu_count": 16,
+    "torch_version": "2.15.0+cpu",
+    "cuda_available": false,
+    "cuda_device_name": null,
+    "cuda_total_vram_gb": null,
+    "selected_device": "cpu",
+    "vram_budget_gb": 6.0
+  },
+  "amp_enabled": false,
+  "collocation_chunk_size": 2048,
+  "sweep_epochs": 15,
+  "results": [
+    {
+      "batch_size_interior": 256,
+      "batch_size_bc": 64,
+      "batch_size_ic": 64,
+      "epochs": 15,
+      "wall_clock_s": 0.1469,
+      "ms_per_epoch": 9.8,
+      "interior_pts_per_s": 26132.2,
+      "python_traced_peak_mb": 0.016,
+      "peak_vram_allocated_mb": null,
+      "peak_vram_reserved_mb": null,
+      "separated_final_losses": {
+        "data_loss_norm_mse": 0.011387258768081665,
+        "pde_residual_loss_norm_s2": 0.00021678411576431245,
+        "bc_loss_norm_mse": 0.008491038344800472,
+        "ic_loss_norm_mse": 0.018026147037744522,
+        "weighted_total_loss": 0.03812122717499733
+      },
+      "val_grid_reference_mae_k": 35.158,
+      "val_grid_reference_rmse_k": 43.9371
+    },
+    {
+      "batch_size_interior": 1024,
+      "batch_size_bc": 256,
+      "batch_size_ic": 256,
+      "epochs": 15,
+      "wall_clock_s": 0.158,
+      "ms_per_epoch": 10.53,
+      "interior_pts_per_s": 97231.4,
+      "python_traced_peak_mb": 0.016,
+      "peak_vram_allocated_mb": null,
+      "peak_vram_reserved_mb": null,
+      "separated_final_losses": {
+        "data_loss_norm_mse": 0.01142670214176178,
+        "pde_residual_loss_norm_s2": 0.00024184002541005611,
+        "bc_loss_norm_mse": 0.009126421995460987,
+        "ic_loss_norm_mse": 0.019250668585300446,
+        "weighted_total_loss": 0.04004563391208649
+      },
+      "val_grid_reference_mae_k": 35.2728,
+      "val_grid_reference_rmse_k": 44.2166
+    },
+    {
+      "batch_size_interior": 2048,
+      "batch_size_bc": 512,
+      "batch_size_ic": 512,
+      "epochs": 15,
+      "wall_clock_s": 0.2315,
+      "ms_per_epoch": 15.43,
+      "interior_pts_per_s": 132721.3,
+      "python_traced_peak_mb": 0.016,
+      "peak_vram_allocated_mb": null,
+      "peak_vram_reserved_mb": null,
+      "separated_final_losses": {
+        "data_loss_norm_mse": 0.01139564998447895,
+        "pde_residual_loss_norm_s2": 0.0002379009674768895,
+        "bc_loss_norm_mse": 0.009497573599219322,
+        "ic_loss_norm_mse": 0.01862415298819542,
+        "weighted_total_loss": 0.03975527733564377
+      },
+      "val_grid_reference_mae_k": 35.6107,
+      "val_grid_reference_rmse_k": 44.4262
+    },
+    {
+      "batch_size_interior": 4096,
+      "batch_size_bc": 1024,
+      "batch_size_ic": 1024,
+      "epochs": 15,
+      "wall_clock_s": 0.4905,
+      "ms_per_epoch": 32.7,
+      "interior_pts_per_s": 125262.6,
+      "python_traced_peak_mb": 0.021,
+      "peak_vram_allocated_mb": null,
+      "peak_vram_reserved_mb": null,
+      "separated_final_losses": {
+        "data_loss_norm_mse": 0.011093124747276306,
+        "pde_residual_loss_norm_s2": 0.00024264180683530867,
+        "bc_loss_norm_mse": 0.009548203088343143,
+        "ic_loss_norm_mse": 0.01795533299446106,
+        "weighted_total_loss": 0.03883930295705795
+      },
+      "val_grid_reference_mae_k": 35.8317,
+      "val_grid_reference_rmse_k": 44.5636
+    }
+  ],
+  "note": "Separated losses and analytical reference MAE/RMSE are logged independently per batch size."
+}
