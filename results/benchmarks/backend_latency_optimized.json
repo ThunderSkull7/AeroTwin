@@ -1,0 +1,146 @@
+{
+  "schema_version": "1.0",
+  "label": "optimized",
+  "generated_at_utc": "2026-12-30T02:58:05.132994+00:00",
+  "checkpoint": "aerotwin_physical_benchmark.pth",
+  "device": "cpu",
+  "model_version": "physical-benchmark-v2",
+  "model_load_ms_once": 3.411,
+  "warmup": 3,
+  "repeats": 10,
+  "batches": [
+    {
+      "batch_size": 1,
+      "direct_adapter": {
+        "min_ms": 0.071,
+        "p50_ms": 0.081,
+        "p95_ms": 0.383,
+        "p99_ms": 0.459,
+        "max_ms": 0.477,
+        "throughput_pts_per_s": 12345.7
+      },
+      "asgi_http": {
+        "min_ms": 0.705,
+        "p50_ms": 0.73,
+        "p95_ms": 0.869,
+        "p99_ms": 0.886,
+        "max_ms": 0.89,
+        "throughput_pts_per_s": 1369.9
+      }
+    },
+    {
+      "batch_size": 32,
+      "direct_adapter": {
+        "min_ms": 0.279,
+        "p50_ms": 0.488,
+        "p95_ms": 0.873,
+        "p99_ms": 0.883,
+        "max_ms": 0.886,
+        "throughput_pts_per_s": 65573.8
+      },
+      "asgi_http": {
+        "min_ms": 1.158,
+        "p50_ms": 1.322,
+        "p95_ms": 2.086,
+        "p99_ms": 2.148,
+        "max_ms": 2.163,
+        "throughput_pts_per_s": 24205.7
+      }
+    },
+    {
+      "batch_size": 256,
+      "direct_adapter": {
+        "min_ms": 0.243,
+        "p50_ms": 0.253,
+        "p95_ms": 0.281,
+        "p99_ms": 0.287,
+        "max_ms": 0.289,
+        "throughput_pts_per_s": 1011857.7
+      },
+      "asgi_http": {
+        "min_ms": 3.304,
+        "p50_ms": 3.539,
+        "p95_ms": 16.623,
+        "p99_ms": 24.685,
+        "max_ms": 26.701,
+        "throughput_pts_per_s": 72336.8
+      }
+    },
+    {
+      "batch_size": 1000,
+      "direct_adapter": {
+        "min_ms": 0.6,
+        "p50_ms": 0.625,
+        "p95_ms": 0.708,
+        "p99_ms": 0.716,
+        "max_ms": 0.718,
+        "throughput_pts_per_s": 1600000.0
+      },
+      "asgi_http": {
+        "min_ms": 8.793,
+        "p50_ms": 11.002,
+        "p95_ms": 33.601,
+        "p99_ms": 47.86,
+        "max_ms": 51.425,
+        "throughput_pts_per_s": 90892.6
+      }
+    },
+    {
+      "batch_size": 2360,
+      "direct_adapter": {
+        "min_ms": 1.242,
+        "p50_ms": 1.265,
+        "p95_ms": 1.358,
+        "p99_ms": 1.37,
+        "max_ms": 1.373,
+        "throughput_pts_per_s": 1865612.6
+      },
+      "asgi_http": {
+        "min_ms": 23.385,
+        "p50_ms": 26.165,
+        "p95_ms": 28.396,
+        "p99_ms": 28.529,
+        "max_ms": 28.562,
+        "throughput_pts_per_s": 90196.8
+      }
+    },
+    {
+      "batch_size": 5000,
+      "direct_adapter": {
+        "min_ms": 2.059,
+        "p50_ms": 2.464,
+        "p95_ms": 2.812,
+        "p99_ms": 2.816,
+        "max_ms": 2.816,
+        "throughput_pts_per_s": 2029220.8
+      },
+      "asgi_http": {
+        "min_ms": 47.398,
+        "p50_ms": 58.93,
+        "p95_ms": 59.632,
+        "p99_ms": 59.667,
+        "max_ms": 59.676,
+        "throughput_pts_per_s": 84846.4
+      }
+    },
+    {
+      "batch_size": 20000,
+      "direct_adapter": {
+        "min_ms": 8.887,
+        "p50_ms": 9.401,
+        "p95_ms": 12.902,
+        "p99_ms": 12.985,
+        "max_ms": 13.005,
+        "throughput_pts_per_s": 2127433.3
+      },
+      "asgi_http": {
+        "min_ms": 179.386,
+        "p50_ms": 205.919,
+        "p95_ms": 217.223,
+        "p99_ms": 217.608,
+        "max_ms": 217.704,
+        "throughput_pts_per_s": 97125.6
+      }
+    }
+  ]
+}

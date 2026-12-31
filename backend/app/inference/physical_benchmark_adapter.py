@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import torch
 
 from backend.app.inference.base import BaseModelAdapter
@@ -166,7 +167,11 @@ class PhysicalBenchmarkAdapter(BaseModelAdapter):
         self,
         coordinates: Sequence[Sequence[float]],
     ) -> list[float]:
-        """Predict temperatures for ordered (x, y, z, t) coordinates."""
+        """Predict temperatures for ordered (x, y, z, t) coordinates.
+
+        Uses vectorized NumPy validation and affine normalization on the fast
+        path, falling back to detailed per-row diagnostics on invalid inputs.
+        """
 
         if self.model is None:
             raise InferenceExecutionError(
@@ -178,67 +183,82 @@ class PhysicalBenchmarkAdapter(BaseModelAdapter):
                 "Prediction batch cannot be empty."
             )
 
-        normalized_rows: list[list[float]] = []
         bounds = self.metadata["coordinate_bounds"]
+        keys = ("x", "y", "z", "t")
+        lowers = np.array([bounds[k][0] for k in keys], dtype=np.float64)
+        uppers = np.array([bounds[k][1] for k in keys], dtype=np.float64)
+        if np.any(uppers <= lowers):
+            raise ValueError("Invalid normalization bounds.")
 
-        for index, row in enumerate(coordinates):
-            if len(row) != 4:
-                raise InferenceExecutionError(
-                    f"Coordinate row {index} must contain x, y, z, and t."
-                )
+        normalized_array: np.ndarray | None = None
+        try:
+            raw_array = np.asarray(coordinates, dtype=np.float64)
+            if raw_array.ndim == 2 and raw_array.shape[1] == 4:
+                if np.all(np.isfinite(raw_array)):
+                    if np.all(raw_array >= lowers) and np.all(raw_array <= uppers):
+                        normalized_array = (
+                            (2.0 * raw_array - (uppers + lowers)) / (uppers - lowers)
+                        ).astype(np.float32)
+        except (TypeError, ValueError, OverflowError):
+            normalized_array = None
 
-            try:
-                x, y, z, t = (float(value) for value in row)
-            except (TypeError, ValueError, OverflowError) as exc:
-                raise InferenceExecutionError(
-                    f"Coordinate row {index} contains invalid values."
-                ) from exc
-
-            if not all(math.isfinite(v) for v in (x, y, z, t)):
-                raise InferenceExecutionError(
-                    f"Coordinate row {index} contains non-finite values."
-                )
-
-            values = {
-                "x": x,
-                "y": y,
-                "z": z,
-                "t": t,
-            }
-
-            normalized_row = []
-
-            for key, value in values.items():
-                lower, upper = bounds[key]
-
-                if not lower <= value <= upper:
+        if normalized_array is None:
+            # Slow diagnostic path preserving exact per-row error messages
+            normalized_rows: list[list[float]] = []
+            for index, row in enumerate(coordinates):
+                if len(row) != 4:
                     raise InferenceExecutionError(
-                        f"Coordinate {key}={value} is outside "
-                        f"[{lower}, {upper}]."
+                        f"Coordinate row {index} must contain x, y, z, and t."
                     )
 
-                normalized_row.append(
-                    self._normalize(value, lower, upper)
-                )
+                try:
+                    x, y, z, t = (float(value) for value in row)
+                except (TypeError, ValueError, OverflowError) as exc:
+                    raise InferenceExecutionError(
+                        f"Coordinate row {index} contains invalid values."
+                    ) from exc
 
-            normalized_rows.append(normalized_row)
+                if not all(math.isfinite(v) for v in (x, y, z, t)):
+                    raise InferenceExecutionError(
+                        f"Coordinate row {index} contains non-finite values."
+                    )
+
+                values = {"x": x, "y": y, "z": z, "t": t}
+                normalized_row = []
+                for key, value in values.items():
+                    lower, upper = bounds[key]
+                    if not lower <= value <= upper:
+                        raise InferenceExecutionError(
+                            f"Coordinate {key}={value} is outside "
+                            f"[{lower}, {upper}]."
+                        )
+                    normalized_row.append(
+                        self._normalize(value, lower, upper)
+                    )
+                normalized_rows.append(normalized_row)
+
+            normalized_array = np.asarray(normalized_rows, dtype=np.float32)
+
+        expected_count = int(normalized_array.shape[0])
+        reference = float(self.metadata["temperature_reference_k"])
+        scale = float(self.metadata["temperature_scale_k"])
 
         try:
-            inputs = torch.tensor(
-                normalized_rows,
-                dtype=torch.float32,
+            inputs = torch.from_numpy(normalized_array).to(
                 device=self.device,
+                dtype=torch.float32,
             )
 
             with torch.inference_mode():
                 output = self.model(inputs).reshape(-1)
 
-            if output.numel() != len(normalized_rows):
+            if output.numel() != expected_count:
                 raise InferenceExecutionError(
                     "Model output count does not match input count."
                 )
 
-            normalized_predictions = output.detach().cpu().tolist()
+            pred_array = output.detach().cpu().numpy().astype(np.float64, copy=False)
+            pred_array = reference + scale * pred_array
 
         except InferenceExecutionError:
             raise
@@ -248,36 +268,24 @@ class PhysicalBenchmarkAdapter(BaseModelAdapter):
                 f"Physical benchmark inference failed: {exc}"
             ) from exc
 
-        reference = float(
-            self.metadata["temperature_reference_k"]
+        if not np.all(np.isfinite(pred_array)):
+            bad_idx = int(np.argmax(~np.isfinite(pred_array)))
+            raise InferenceExecutionError(
+                f"Non-finite temperature at prediction {bad_idx}."
+            )
+
+        out_of_range = (pred_array < self.TEMPERATURE_MIN_K) | (
+            pred_array > self.TEMPERATURE_MAX_K
         )
-        scale = float(
-            self.metadata["temperature_scale_k"]
-        )
+        if np.any(out_of_range):
+            bad_idx = int(np.argmax(out_of_range))
+            raise InferenceExecutionError(
+                f"Prediction {float(pred_array[bad_idx]):.3f} K is outside "
+                f"[{self.TEMPERATURE_MIN_K}, "
+                f"{self.TEMPERATURE_MAX_K}] K."
+            )
 
-        predictions = [
-            reference + scale * float(value)
-            for value in normalized_predictions
-        ]
-
-        for index, temperature in enumerate(predictions):
-            if not math.isfinite(temperature):
-                raise InferenceExecutionError(
-                    f"Non-finite temperature at prediction {index}."
-                )
-
-            if not (
-                self.TEMPERATURE_MIN_K
-                <= temperature
-                <= self.TEMPERATURE_MAX_K
-            ):
-                raise InferenceExecutionError(
-                    f"Prediction {temperature:.3f} K is outside "
-                    f"[{self.TEMPERATURE_MIN_K}, "
-                    f"{self.TEMPERATURE_MAX_K}] K."
-                )
-
-        return predictions
+        return pred_array.tolist()
 
     def status(self) -> ModelStatus:
         """Return the current physical model status."""

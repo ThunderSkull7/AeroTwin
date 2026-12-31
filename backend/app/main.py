@@ -15,6 +15,7 @@ from starlette.routing import Route
 import uvicorn
 
 from backend.app.api.health import health_check
+from backend.app.api.inverse import estimate_inverse_conductivity
 from backend.app.api.predict import predict
 from backend.app.core.config import Settings, load_settings
 from backend.app.core.logging import configure_logging
@@ -93,6 +94,7 @@ def create_app(
     routes = [
         Route("/health", endpoint=health_check, methods=["GET"]),
         Route("/api/v1/predict", endpoint=predict, methods=["POST"]),
+        Route("/api/v1/inverse/estimate", endpoint=estimate_inverse_conductivity, methods=["POST"]),
         Route("/api/v1/runs", endpoint=create_run, methods=["POST"]),
         Route("/api/v1/runs", endpoint=list_runs, methods=["GET"]),
         Route("/api/v1/runs/{run_id:int}", endpoint=get_run, methods=["GET"]),

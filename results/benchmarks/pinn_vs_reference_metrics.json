@@ -1,0 +1,862 @@
+{
+  "schema_version": "1.0",
+  "benchmark_label": "analytical_heat_benchmark_not_cfd",
+  "benchmark_label_notice": "Exact analytical solution to the 3D transient heat equation over the bounding box (not full Navier-Stokes CFD or experimental rig telemetry).",
+  "validation_npz_sha256": "59accb521c3fd4e24558f27e5e1a7a8845f303dbc7cc30b2305b30b9623fc1f5",
+  "frozen_seed": 20261226,
+  "seed": 20261226,
+  "generated_at_utc": "2026-12-30T02:55:16.679083+00:00",
+  "models": [
+    {
+      "model_id": "week2_forward_100ep",
+      "label": "PINN (week2_forward_100ep)",
+      "device": "cpu",
+      "backend_engine": "pytorch",
+      "checkpoint_path": "pinn/models/aerotwin_physical_benchmark.pth",
+      "checkpoint_epochs": 100,
+      "accuracy_metrics": {
+        "sensor_mse_k2": 134.93978116699222,
+        "sensor_mae_k": 9.351154902583044,
+        "pde_residual_mse_k2_s2": 10.68646678971765,
+        "pde_residual_rms_k_s": 3.269016180706001,
+        "pde_residual_norm_s2": 4.274586715887061e-05,
+        "pde_residual_dimless": 0.004274586715887061,
+        "interior_mae_k": 3.5276943908273024,
+        "interior_rmse_k": 4.8330605144649965,
+        "interior_max_k": 24.35727736800368,
+        "bc_mse_k2": 34.63694229582785,
+        "bc_mae_k": 4.185601846056032,
+        "bc_rmse_k": 5.885315819548501,
+        "bc_max_k": 25.22268332540989,
+        "bc_regions": {
+          "airfoil": {
+            "mse_k2": 22.22779955242252,
+            "mae_k": 3.39658183835389,
+            "rmse_k": 4.714636735998068,
+            "max_k": 22.031396737842897
+          },
+          "root": {
+            "mse_k2": 78.14815781395305,
+            "mae_k": 7.374343004587114,
+            "rmse_k": 8.840144671551085,
+            "max_k": 25.22268332540989
+          },
+          "tip": {
+            "mse_k2": 48.4652590727728,
+            "mae_k": 4.681992301240909,
+            "rmse_k": 6.961699438554699,
+            "max_k": 20.39122022688389
+          }
+        },
+        "ic_mse_k2": 93.31317008636637,
+        "ic_mae_k": 8.085638434539145,
+        "ic_rmse_k": 9.659874227254015,
+        "ic_max_k": 27.791401371359825,
+        "reference_mse_k2": 41.623674738932266,
+        "reference_mae_k": 4.6002320957359695,
+        "reference_rmse_k": 6.451641243817907,
+        "reference_max_k": 31.01937286555767,
+        "rel_l2_total": 0.007769787651863987,
+        "rel_l2_perturbation": 0.1286777140640513,
+        "mesh_mae_k": 5.897543562975787,
+        "mesh_rmse_k": 7.801435443765567,
+        "mesh_max_k": 28.232892975211143,
+        "below_800k_count": 11310,
+        "violations_300_1300": 0
+      },
+      "inverse_metrics": {
+        "k_true_w_mk": 11.4,
+        "k_hat_w_mk": null,
+        "k_abs_err_w_mk": null,
+        "k_rel_err_pct": null
+      },
+      "performance_metrics": {
+        "warmup_repeats": 5,
+        "timed_repeats": 20,
+        "model_load_ms_once": 5.1159,
+        "peak_vram_allocated_mb": 0.0,
+        "peak_vram_reserved_mb": 0.0,
+        "rss_delta_mb": -0.9766,
+        "python_traced_peak_mb": 1.0928,
+        "batch_latencies": [
+          {
+            "batch_size": 1,
+            "min_ms": 0.07940000023154425,
+            "median_ms": 0.08129999991979275,
+            "p95_ms": 0.09663999992426399,
+            "p99_ms": 0.10788800020691268,
+            "max_ms": 0.11070000027757487,
+            "throughput_pts_per_s": 12300.12301336481
+          },
+          {
+            "batch_size": 32,
+            "min_ms": 0.0967000000855478,
+            "median_ms": 0.09840000006988703,
+            "p95_ms": 0.10555000019394357,
+            "p99_ms": 0.11998999989828006,
+            "max_ms": 0.1235999998243642,
+            "throughput_pts_per_s": 325203.2518015499
+          },
+          {
+            "batch_size": 256,
+            "min_ms": 0.12800000013157842,
+            "median_ms": 0.1319499999681284,
+            "p95_ms": 0.1689549997536233,
+            "p99_ms": 0.17587099988304544,
+            "max_ms": 0.17759999991540099,
+            "throughput_pts_per_s": 1940128.8371491854
+          },
+          {
+            "batch_size": 1000,
+            "min_ms": 0.21560000004683388,
+            "median_ms": 0.22739999985788018,
+            "p95_ms": 0.25598999993690086,
+            "p99_ms": 0.2664779999622624,
+            "max_ms": 0.2690999999686028,
+            "throughput_pts_per_s": 4397537.381816083
+          },
+          {
+            "batch_size": 2360,
+            "min_ms": 0.32659999988027266,
+            "median_ms": 0.3652999998848827,
+            "p95_ms": 0.4968850000523163,
+            "p99_ms": 0.5939369997986431,
+            "max_ms": 0.618199999735225,
+            "throughput_pts_per_s": 6460443.4731555125
+          },
+          {
+            "batch_size": 5000,
+            "min_ms": 0.5211000002418587,
+            "median_ms": 0.7261499999913212,
+            "p95_ms": 0.8833550001099867,
+            "p99_ms": 1.0377110000399623,
+            "max_ms": 1.0763000000224565,
+            "throughput_pts_per_s": 6885629.690917523
+          },
+          {
+            "batch_size": 20000,
+            "min_ms": 2.2985000000517175,
+            "median_ms": 2.46240000024045,
+            "p95_ms": 2.5863800000252013,
+            "p99_ms": 2.6757560000760345,
+            "max_ms": 2.6981000000887434,
+            "throughput_pts_per_s": 8122157.244171144
+          }
+        ]
+      },
+      "per_timestep_series": [
+        {
+          "t_s": 0.0,
+          "mae_k": 9.421225,
+          "rmse_k": 11.393187,
+          "max_err_k": 30.319216,
+          "pred_min_k": 775.767,
+          "pred_max_k": 1035.6048,
+          "exact_min_k": 800.0,
+          "exact_max_k": 1045.8514
+        },
+        {
+          "t_s": 1.0,
+          "mae_k": 6.661675,
+          "rmse_k": 8.555752,
+          "max_err_k": 31.019373,
+          "pred_min_k": 776.2635,
+          "pred_max_k": 1023.6422,
+          "exact_min_k": 800.0,
+          "exact_max_k": 1021.0053
+        },
+        {
+          "t_s": 2.0,
+          "mae_k": 5.100452,
+          "rmse_k": 7.019123,
+          "max_err_k": 30.821586,
+          "pred_min_k": 776.5906,
+          "pred_max_k": 1010.7525,
+          "exact_min_k": 800.0,
+          "exact_max_k": 998.6701
+        },
+        {
+          "t_s": 3.0,
+          "mae_k": 4.47032,
+          "rmse_k": 6.351128,
+          "max_err_k": 29.742612,
+          "pred_min_k": 776.1515,
+          "pred_max_k": 996.9738,
+          "exact_min_k": 800.0,
+          "exact_max_k": 978.5922
+        },
+        {
+          "t_s": 4.0,
+          "mae_k": 4.113012,
+          "rmse_k": 5.984858,
+          "max_err_k": 27.83479,
+          "pred_min_k": 776.5236,
+          "pred_max_k": 982.4075,
+          "exact_min_k": 800.0,
+          "exact_max_k": 960.5434
+        },
+        {
+          "t_s": 5.0,
+          "mae_k": 3.810056,
+          "rmse_k": 5.55524,
+          "max_err_k": 25.188668,
+          "pred_min_k": 777.6677,
+          "pred_max_k": 967.165,
+          "exact_min_k": 800.0,
+          "exact_max_k": 944.3186
+        },
+        {
+          "t_s": 6.0,
+          "mae_k": 3.489415,
+          "rmse_k": 4.968506,
+          "max_err_k": 23.073868,
+          "pred_min_k": 779.5206,
+          "pred_max_k": 951.3522,
+          "exact_min_k": 800.0,
+          "exact_max_k": 929.7335
+        },
+        {
+          "t_s": 7.0,
+          "mae_k": 3.2078,
+          "rmse_k": 4.334759,
+          "max_err_k": 19.843149,
+          "pred_min_k": 781.9982,
+          "pred_max_k": 935.1006,
+          "exact_min_k": 800.0,
+          "exact_max_k": 916.6224
+        },
+        {
+          "t_s": 8.0,
+          "mae_k": 3.051861,
+          "rmse_k": 3.918461,
+          "max_err_k": 15.671132,
+          "pred_min_k": 784.9845,
+          "pred_max_k": 918.6509,
+          "exact_min_k": 800.0,
+          "exact_max_k": 904.8364
+        },
+        {
+          "t_s": 9.0,
+          "mae_k": 3.233811,
+          "rmse_k": 4.038971,
+          "max_err_k": 12.273228,
+          "pred_min_k": 788.3297,
+          "pred_max_k": 902.0014,
+          "exact_min_k": 800.0,
+          "exact_max_k": 894.2414
+        },
+        {
+          "t_s": 10.0,
+          "mae_k": 4.042926,
+          "rmse_k": 4.840131,
+          "max_err_k": 13.092134,
+          "pred_min_k": 790.6114,
+          "pred_max_k": 884.9983,
+          "exact_min_k": 800.0,
+          "exact_max_k": 884.7172
+        }
+      ],
+      "probe_curves": [
+        {
+          "probe_id": "0_root_near_interior",
+          "points": [
+            {
+              "x": 0.0,
+              "predicted_k": 828.0805546790361,
+              "reference_k": 800.1000703515193
+            },
+            {
+              "x": 1.0,
+              "predicted_k": 821.5885806828737,
+              "reference_k": 800.0899570764014
+            },
+            {
+              "x": 2.0,
+              "predicted_k": 816.480939462781,
+              "reference_k": 800.0808658655819
+            },
+            {
+              "x": 3.0,
+              "predicted_k": 812.6917753368616,
+              "reference_k": 800.0726934275535
+            },
+            {
+              "x": 4.0,
+              "predicted_k": 810.1048704236746,
+              "reference_k": 800.0653469096195
+            },
+            {
+              "x": 5.0,
+              "predicted_k": 808.5566435009241,
+              "reference_k": 800.0587428429299
+            },
+            {
+              "x": 6.0,
+              "predicted_k": 807.8403037041426,
+              "reference_k": 800.052806194135
+            },
+            {
+              "x": 7.0,
+              "predicted_k": 807.7102384530008,
+              "reference_k": 800.0474695128792
+            },
+            {
+              "x": 8.0,
+              "predicted_k": 807.889037951827,
+              "reference_k": 800.0426721654514
+            },
+            {
+              "x": 9.0,
+              "predicted_k": 808.0766808241606,
+              "reference_k": 800.0383596458836
+            },
+            {
+              "x": 10.0,
+              "predicted_k": 807.9633872956038,
+              "reference_k": 800.0344829566709
+            }
+          ]
+        },
+        {
+          "probe_id": "1_blade_interior_centroid",
+          "points": [
+            {
+              "x": 0.0,
+              "predicted_k": 1004.1863352060318,
+              "reference_k": 1017.2626800050535
+            },
+            {
+              "x": 1.0,
+              "predicted_k": 992.1682804822922,
+              "reference_k": 995.3057544784638
+            },
+            {
+              "x": 2.0,
+              "predicted_k": 979.6509027481079,
+              "reference_k": 975.567832135343
+            },
+            {
+              "x": 3.0,
+              "predicted_k": 966.7814999818802,
+              "reference_k": 957.8246568464675
+            },
+            {
+              "x": 4.0,
+              "predicted_k": 953.6879390478134,
+              "reference_k": 941.8746361776768
+            },
+            {
+              "x": 5.0,
+              "predicted_k": 940.4628902673721,
+              "reference_k": 927.5365509593927
+            },
+            {
+              "x": 6.0,
+              "predicted_k": 927.1511018276215,
+              "reference_k": 914.6474963308281
+            },
+            {
+              "x": 7.0,
+              "predicted_k": 913.7436926364899,
+              "reference_k": 903.0610308656712
+            },
+            {
+              "x": 8.0,
+              "predicted_k": 900.1812219619751,
+              "reference_k": 892.6455127501879
+            },
+            {
+              "x": 9.0,
+              "predicted_k": 886.3658115267754,
+              "reference_k": 883.282604109913
+            },
+            {
+              "x": 10.0,
+              "predicted_k": 872.1809267997742,
+              "reference_k": 874.8659264915605
+            }
+          ]
+        },
+        {
+          "probe_id": "2_tip_near_interior",
+          "points": [
+            {
+              "x": 0.0,
+              "predicted_k": 808.6846109479666,
+              "reference_k": 800.132104862851
+            },
+            {
+              "x": 1.0,
+              "predicted_k": 804.6381405554712,
+              "reference_k": 800.1187541270723
+            },
+            {
+              "x": 2.0,
+              "predicted_k": 801.5278770588338,
+              "reference_k": 800.106752638717
+            },
+            {
+              "x": 3.0,
+              "predicted_k": 799.3527992628515,
+              "reference_k": 800.0959640406107
+            },
+            {
+              "x": 4.0,
+              "predicted_k": 798.0856678448617,
+              "reference_k": 800.0862657560601
+            },
+            {
+              "x": 5.0,
+              "predicted_k": 797.6677163504064,
+              "reference_k": 800.0775475961752
+            },
+            {
+              "x": 6.0,
+              "predicted_k": 798.0045496486127,
+              "reference_k": 800.0697105079373
+            },
+            {
+              "x": 7.0,
+              "predicted_k": 798.9647804759443,
+              "reference_k": 800.0626654487897
+            },
+            {
+              "x": 8.0,
+              "predicted_k": 800.382402446121,
+              "reference_k": 800.0563323749635
+            },
+            {
+              "x": 9.0,
+              "predicted_k": 802.0641176961362,
+              "reference_k": 800.0506393320452
+            },
+            {
+              "x": 10.0,
+              "predicted_k": 803.8015856407583,
+              "reference_k": 800.0455216374536
+            }
+          ]
+        }
+      ],
+      "frontend_comparison_datasets": {
+        "0_root_near_interior": {
+          "id": "0_root_near_interior",
+          "label": "0 Root Near Interior",
+          "locationLabel": "(-0.0386, 0.0170, 0.0000) m",
+          "xLabel": "Time",
+          "xUnit": "s",
+          "yLabel": "Temperature",
+          "pinnUnit": "K",
+          "referenceUnit": "K",
+          "pinnCoordinates": {
+            "x": -0.03859694464911653,
+            "y": 0.016999616671501856,
+            "z": 2.654449870062453e-06
+          },
+          "referenceCoordinates": {
+            "x": -0.03859694464911653,
+            "y": 0.016999616671501856,
+            "z": 2.654449870062453e-06
+          },
+          "pinnBenchmarkId": "analytical_rectangular_domain_heat_equation",
+          "referenceBenchmarkId": "analytical_rectangular_domain_heat_equation",
+          "checkpoint": "pinn/models/aerotwin_physical_benchmark.pth",
+          "epochs": 100,
+          "provenanceTag": "analytical_heat_benchmark_not_cfd",
+          "pinnSeries": [
+            {
+              "t": 0.0,
+              "y": 828.0805546790361,
+              "stepMaeK": 9.421225,
+              "stepRmseK": 11.393187
+            },
+            {
+              "t": 1.0,
+              "y": 821.5885806828737,
+              "stepMaeK": 6.661675,
+              "stepRmseK": 8.555752
+            },
+            {
+              "t": 2.0,
+              "y": 816.480939462781,
+              "stepMaeK": 5.100452,
+              "stepRmseK": 7.019123
+            },
+            {
+              "t": 3.0,
+              "y": 812.6917753368616,
+              "stepMaeK": 4.47032,
+              "stepRmseK": 6.351128
+            },
+            {
+              "t": 4.0,
+              "y": 810.1048704236746,
+              "stepMaeK": 4.113012,
+              "stepRmseK": 5.984858
+            },
+            {
+              "t": 5.0,
+              "y": 808.5566435009241,
+              "stepMaeK": 3.810056,
+              "stepRmseK": 5.55524
+            },
+            {
+              "t": 6.0,
+              "y": 807.8403037041426,
+              "stepMaeK": 3.489415,
+              "stepRmseK": 4.968506
+            },
+            {
+              "t": 7.0,
+              "y": 807.7102384530008,
+              "stepMaeK": 3.2078,
+              "stepRmseK": 4.334759
+            },
+            {
+              "t": 8.0,
+              "y": 807.889037951827,
+              "stepMaeK": 3.051861,
+              "stepRmseK": 3.918461
+            },
+            {
+              "t": 9.0,
+              "y": 808.0766808241606,
+              "stepMaeK": 3.233811,
+              "stepRmseK": 4.038971
+            },
+            {
+              "t": 10.0,
+              "y": 807.9633872956038,
+              "stepMaeK": 4.042926,
+              "stepRmseK": 4.840131
+            }
+          ],
+          "referenceSeries": [
+            {
+              "t": 0.0,
+              "y": 800.1000703515193
+            },
+            {
+              "t": 1.0,
+              "y": 800.0899570764014
+            },
+            {
+              "t": 2.0,
+              "y": 800.0808658655819
+            },
+            {
+              "t": 3.0,
+              "y": 800.0726934275535
+            },
+            {
+              "t": 4.0,
+              "y": 800.0653469096195
+            },
+            {
+              "t": 5.0,
+              "y": 800.0587428429299
+            },
+            {
+              "t": 6.0,
+              "y": 800.052806194135
+            },
+            {
+              "t": 7.0,
+              "y": 800.0474695128792
+            },
+            {
+              "t": 8.0,
+              "y": 800.0426721654514
+            },
+            {
+              "t": 9.0,
+              "y": 800.0383596458836
+            },
+            {
+              "t": 10.0,
+              "y": 800.0344829566709
+            }
+          ]
+        },
+        "1_blade_interior_centroid": {
+          "id": "1_blade_interior_centroid",
+          "label": "1 Blade Interior Centroid",
+          "locationLabel": "(-0.0442, 0.0189, 0.0101) m",
+          "xLabel": "Time",
+          "xUnit": "s",
+          "yLabel": "Temperature",
+          "pinnUnit": "K",
+          "referenceUnit": "K",
+          "pinnCoordinates": {
+            "x": -0.04420926502495409,
+            "y": 0.018909700098466854,
+            "z": 0.010067117905311063
+          },
+          "referenceCoordinates": {
+            "x": -0.04420926502495409,
+            "y": 0.018909700098466854,
+            "z": 0.010067117905311063
+          },
+          "pinnBenchmarkId": "analytical_rectangular_domain_heat_equation",
+          "referenceBenchmarkId": "analytical_rectangular_domain_heat_equation",
+          "checkpoint": "pinn/models/aerotwin_physical_benchmark.pth",
+          "epochs": 100,
+          "provenanceTag": "analytical_heat_benchmark_not_cfd",
+          "pinnSeries": [
+            {
+              "t": 0.0,
+              "y": 1004.1863352060318,
+              "stepMaeK": 9.421225,
+              "stepRmseK": 11.393187
+            },
+            {
+              "t": 1.0,
+              "y": 992.1682804822922,
+              "stepMaeK": 6.661675,
+              "stepRmseK": 8.555752
+            },
+            {
+              "t": 2.0,
+              "y": 979.6509027481079,
+              "stepMaeK": 5.100452,
+              "stepRmseK": 7.019123
+            },
+            {
+              "t": 3.0,
+              "y": 966.7814999818802,
+              "stepMaeK": 4.47032,
+              "stepRmseK": 6.351128
+            },
+            {
+              "t": 4.0,
+              "y": 953.6879390478134,
+              "stepMaeK": 4.113012,
+              "stepRmseK": 5.984858
+            },
+            {
+              "t": 5.0,
+              "y": 940.4628902673721,
+              "stepMaeK": 3.810056,
+              "stepRmseK": 5.55524
+            },
+            {
+              "t": 6.0,
+              "y": 927.1511018276215,
+              "stepMaeK": 3.489415,
+              "stepRmseK": 4.968506
+            },
+            {
+              "t": 7.0,
+              "y": 913.7436926364899,
+              "stepMaeK": 3.2078,
+              "stepRmseK": 4.334759
+            },
+            {
+              "t": 8.0,
+              "y": 900.1812219619751,
+              "stepMaeK": 3.051861,
+              "stepRmseK": 3.918461
+            },
+            {
+              "t": 9.0,
+              "y": 886.3658115267754,
+              "stepMaeK": 3.233811,
+              "stepRmseK": 4.038971
+            },
+            {
+              "t": 10.0,
+              "y": 872.1809267997742,
+              "stepMaeK": 4.042926,
+              "stepRmseK": 4.840131
+            }
+          ],
+          "referenceSeries": [
+            {
+              "t": 0.0,
+              "y": 1017.2626800050535
+            },
+            {
+              "t": 1.0,
+              "y": 995.3057544784638
+            },
+            {
+              "t": 2.0,
+              "y": 975.567832135343
+            },
+            {
+              "t": 3.0,
+              "y": 957.8246568464675
+            },
+            {
+              "t": 4.0,
+              "y": 941.8746361776768
+            },
+            {
+              "t": 5.0,
+              "y": 927.5365509593927
+            },
+            {
+              "t": 6.0,
+              "y": 914.6474963308281
+            },
+            {
+              "t": 7.0,
+              "y": 903.0610308656712
+            },
+            {
+              "t": 8.0,
+              "y": 892.6455127501879
+            },
+            {
+              "t": 9.0,
+              "y": 883.282604109913
+            },
+            {
+              "t": 10.0,
+              "y": 874.8659264915605
+            }
+          ]
+        },
+        "2_tip_near_interior": {
+          "id": "2_tip_near_interior",
+          "label": "2 Tip Near Interior",
+          "locationLabel": "(-0.0158, 0.0062, 0.0200) m",
+          "xLabel": "Time",
+          "xUnit": "s",
+          "yLabel": "Temperature",
+          "pinnUnit": "K",
+          "referenceUnit": "K",
+          "pinnCoordinates": {
+            "x": -0.015815077578783032,
+            "y": 0.006150459624877442,
+            "z": 0.019991182226483946
+          },
+          "referenceCoordinates": {
+            "x": -0.015815077578783032,
+            "y": 0.006150459624877442,
+            "z": 0.019991182226483946
+          },
+          "pinnBenchmarkId": "analytical_rectangular_domain_heat_equation",
+          "referenceBenchmarkId": "analytical_rectangular_domain_heat_equation",
+          "checkpoint": "pinn/models/aerotwin_physical_benchmark.pth",
+          "epochs": 100,
+          "provenanceTag": "analytical_heat_benchmark_not_cfd",
+          "pinnSeries": [
+            {
+              "t": 0.0,
+              "y": 808.6846109479666,
+              "stepMaeK": 9.421225,
+              "stepRmseK": 11.393187
+            },
+            {
+              "t": 1.0,
+              "y": 804.6381405554712,
+              "stepMaeK": 6.661675,
+              "stepRmseK": 8.555752
+            },
+            {
+              "t": 2.0,
+              "y": 801.5278770588338,
+              "stepMaeK": 5.100452,
+              "stepRmseK": 7.019123
+            },
+            {
+              "t": 3.0,
+              "y": 799.3527992628515,
+              "stepMaeK": 4.47032,
+              "stepRmseK": 6.351128
+            },
+            {
+              "t": 4.0,
+              "y": 798.0856678448617,
+              "stepMaeK": 4.113012,
+              "stepRmseK": 5.984858
+            },
+            {
+              "t": 5.0,
+              "y": 797.6677163504064,
+              "stepMaeK": 3.810056,
+              "stepRmseK": 5.55524
+            },
+            {
+              "t": 6.0,
+              "y": 798.0045496486127,
+              "stepMaeK": 3.489415,
+              "stepRmseK": 4.968506
+            },
+            {
+              "t": 7.0,
+              "y": 798.9647804759443,
+              "stepMaeK": 3.2078,
+              "stepRmseK": 4.334759
+            },
+            {
+              "t": 8.0,
+              "y": 800.382402446121,
+              "stepMaeK": 3.051861,
+              "stepRmseK": 3.918461
+            },
+            {
+              "t": 9.0,
+              "y": 802.0641176961362,
+              "stepMaeK": 3.233811,
+              "stepRmseK": 4.038971
+            },
+            {
+              "t": 10.0,
+              "y": 803.8015856407583,
+              "stepMaeK": 4.042926,
+              "stepRmseK": 4.840131
+            }
+          ],
+          "referenceSeries": [
+            {
+              "t": 0.0,
+              "y": 800.132104862851
+            },
+            {
+              "t": 1.0,
+              "y": 800.1187541270723
+            },
+            {
+              "t": 2.0,
+              "y": 800.106752638717
+            },
+            {
+              "t": 3.0,
+              "y": 800.0959640406107
+            },
+            {
+              "t": 4.0,
+              "y": 800.0862657560601
+            },
+            {
+              "t": 5.0,
+              "y": 800.0775475961752
+            },
+            {
+              "t": 6.0,
+              "y": 800.0697105079373
+            },
+            {
+              "t": 7.0,
+              "y": 800.0626654487897
+            },
+            {
+              "t": 8.0,
+              "y": 800.0563323749635
+            },
+            {
+              "t": 9.0,
+              "y": 800.0506393320452
+            },
+            {
+              "t": 10.0,
+              "y": 800.0455216374536
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

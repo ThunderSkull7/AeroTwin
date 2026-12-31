@@ -56,7 +56,7 @@ class ModelManager:
         self._mock_adapter = mock_adapter or MockPINNAdapter(device=device)
         self._logger = logger or logging.getLogger("aerotwin.backend.inference")
 
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._state = ModelState.NOT_LOADED
         self._adapter: BaseModelAdapter | None = None
         self._error_message: str | None = None
