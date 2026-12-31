@@ -16,11 +16,15 @@ from typing import Any
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
+from backend.app.api.validation import (
+    DOMAIN_BOUNDS as _SPATIAL_BOUNDS,
+    TIME_MAX_S,
+    TIME_MIN_S,
+)
+
 DOMAIN_BOUNDS = {
-    "x": (-0.067045, 0.001),
-    "y": (-0.000997, 0.038),
-    "z": (0.0, 0.02),
-    "t": (0.0, 10.0),
+    **_SPATIAL_BOUNDS,
+    "t": (TIME_MIN_S, TIME_MAX_S),
 }
 MAX_OBSERVATIONS = 2000
 MAX_SYNC_EPOCHS = 50
