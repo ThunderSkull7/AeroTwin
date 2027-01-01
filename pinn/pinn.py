@@ -13,7 +13,9 @@ Implements:
 from __future__ import annotations
 
 import os
+import sys
 from dataclasses import asdict, dataclass
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
@@ -24,6 +26,19 @@ from torch.utils.data import DataLoader, TensorDataset
 
 os.environ.setdefault("DDE_BACKEND", "pytorch")
 import deepxde as dde  # noqa: E402
+from deepxde import config as dde_config  # noqa: E402
+
+_SCRIPT_DIR = Path(__file__).resolve().parent
+_REPO_ROOT = _SCRIPT_DIR.parent
+_repo_root_str = str(_REPO_ROOT)
+# Remove pinn/ when invoked directly (python pinn/pinn.py) so pinn.py cannot shadow the pinn namespace package.
+if not __package__:
+    sys.path[:] = [
+        entry for entry in sys.path
+        if Path(entry).resolve() != _SCRIPT_DIR
+    ]
+if _repo_root_str not in sys.path:
+    sys.path.insert(0, _repo_root_str)
 
 from models.pinn_model import (  # noqa: E402
     AeroTwinPINN,
@@ -93,7 +108,7 @@ def load_dataset_splits(
     rng = np.random.default_rng(seed)
     indices = rng.permutation(num_samples)
 
-    val_count = max(1, int(round(num_samples * validation_fraction)))
+    val_count = max(1, round(num_samples * validation_fraction))
     val_idx = indices[:val_count]
     train_idx = indices[val_count:]
 
@@ -145,7 +160,7 @@ def train_week1_baseline(
     )
 
     t_mean = float(np.mean(T_train))
-    t_std = float(max(np.std(T_train), 1.0))
+    t_std = max(float(np.std(T_train)), 1.0)
 
     model = BasicHeatNN(
         bounds=cfg.bounds,
@@ -286,7 +301,7 @@ def train_week2_pinn(
     cfg = physics_config or PhysicsConfig()
     tcfg = train_config or TrainingConfig()
 
-    dde.config.set_random_seed(tcfg.random_seed)
+    dde_config.set_random_seed(tcfg.random_seed)
     torch.manual_seed(tcfg.random_seed)
     np.random.seed(tcfg.random_seed)
 
@@ -320,7 +335,7 @@ def train_week2_pinn(
     )
 
     t_mean = float(np.mean(T_train))
-    t_std = float(max(np.std(T_train), 1.0))
+    t_std = max(float(np.std(T_train)), 1.0)
 
     net = AeroTwinPINN(
         bounds=bounds,
@@ -430,137 +445,157 @@ def train_week2_pinn(
         "final_pde_residual_max": final_res_max,
     }
 
-import torch
-import torch.nn as nn
-import numpy as np
-import matplotlib.pyplot as plt
-from matplotlib.widgets import Slider
+def run_week3_inverse_demo() -> None:
+    """Standalone Week 3 inverse-diffusivity demo with interactive Matplotlib slider."""
+    # ================= AEROTWIN - WEEK 3 =================
+    # Inverse Problem Solving + Time-Series Playback
 
-device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-torch.manual_seed(42)
+    import matplotlib.pyplot as plt
+    from matplotlib.widgets import Slider
 
-# 1. Generate Mock Sensor Data
-alpha_actual = 0.01
-n = 200
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    torch.manual_seed(42)
 
-coords = torch.rand(n, 4)
-coords[:, 3] *= 1.0
+    # 1. Generate Mock Sensor Data
+    true_alpha = 0.01
 
-def temperature(x, alpha):
-    return (torch.exp(-3 * np.pi**2 * alpha * x[:, 3:4] * 10)
-            * torch.sin(np.pi * x[:, 0:1])
-            * torch.sin(np.pi * x[:, 1:2])
-            * torch.sin(np.pi * x[:, 2:3]))
+    N = 200
+    sensor_x = torch.rand(N, 1)
+    sensor_y = torch.rand(N, 1)
+    sensor_z = torch.rand(N, 1)
+    sensor_t = torch.rand(N, 1) * 10
 
-sensor_values = temperature(coords, alpha_actual)
-sensor_values += 0.003 * torch.randn_like(sensor_values)
+    def exact_temperature(x, y, z, t, alpha):
+        return (torch.exp(-3 * np.pi**2 * alpha * t)
+                * torch.sin(np.pi*x)
+                * torch.sin(np.pi*y)
+                * torch.sin(np.pi*z))
 
-coords = coords.to(device)
-sensor_values = sensor_values.to(device)
+    sensor_T = exact_temperature(
+        sensor_x, sensor_y, sensor_z, sensor_t, true_alpha
+    )
+    sensor_T += 0.005 * torch.randn_like(sensor_T)
 
-# 2. Neural Network
-class AeroTwin(nn.Module):
-    def __init__(self):
-        super().__init__()
-        self.layers = nn.Sequential(
-            nn.Linear(4, 50), nn.Tanh(),
-            nn.Linear(50, 50), nn.Tanh(),
-            nn.Linear(50, 50), nn.Tanh(),
-            nn.Linear(50, 1)
-        )
+    X_sensor = torch.cat(
+        [sensor_x, sensor_y, sensor_z, sensor_t / 10], dim=1
+    ).to(device)
+    sensor_T = sensor_T.to(device)
 
-    def forward(self, x):
-        return self.layers(x)
+    # 2. Define PINN Model
+    class PINN(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.net = nn.Sequential(
+                nn.Linear(4, 64), nn.Tanh(),
+                nn.Linear(64, 64), nn.Tanh(),
+                nn.Linear(64, 64), nn.Tanh(),
+                nn.Linear(64, 1)
+            )
 
-model = AeroTwin().to(device)
+        def forward(self, x):
+            return self.net(x)
 
-# 3. Unknown Physical Parameter
-alpha_parameter = nn.Parameter(torch.tensor(-4.0, device=device))
-optimizer = torch.optim.Adam(
-    list(model.parameters()) + [alpha_parameter], lr=0.001
-)
+    model = PINN().to(device)
 
-# 4. PINN Training
-for epoch in range(1200):
-    optimizer.zero_grad()
-
-    predicted = model(coords)
-    loss_data = torch.mean((predicted - sensor_values)**2)
-
-    points = torch.rand(300, 4, device=device, requires_grad=True)
-
-    output = model(points)
-
-    derivatives = torch.autograd.grad(
-        output, points, torch.ones_like(output),
-        create_graph=True
-    )[0]
-
-    second_derivatives = []
-    for i in range(3):
-        second = torch.autograd.grad(
-            derivatives[:, i:i+1], points,
-            torch.ones_like(output), create_graph=True
-        )[0][:, i:i+1]
-        second_derivatives.append(second)
-
-    laplacian = sum(second_derivatives)
-
-    alpha = torch.exp(alpha_parameter)
-    loss_physics = torch.mean(
-        (derivatives[:, 3:4] / 10 - alpha * laplacian)**2
+    # 3. Learnable Thermal Diffusivity
+    log_alpha = nn.Parameter(torch.tensor(-4.0, device=device))
+    optimizer = torch.optim.Adam(
+        list(model.parameters()) + [log_alpha], lr=0.001
     )
 
-    total_loss = loss_data + loss_physics
-    total_loss.backward()
-    optimizer.step()
+    # 4. PINN Training - Inverse Discovery
+    for epoch in range(1500):
 
-    if epoch % 300 == 0:
-        print(f"Epoch: {epoch}, Loss: {total_loss.item():.6f}, "
-              f"Alpha: {alpha.item():.5f}")
+        optimizer.zero_grad()
 
-print("Estimated diffusivity:", torch.exp(alpha_parameter).item())
+        # Sensor data loss
+        prediction = model(X_sensor)
+        data_loss = torch.mean((prediction - sensor_T)**2)
 
-# 5. Temperature Visualization
-model.eval()
+        # Collocation points
+        X = torch.rand(500, 4, device=device, requires_grad=True)
+        X.data[:, 3] *= 1.0
 
-size = 40
-x = np.linspace(0, 1, size)
-y = np.linspace(0, 1, size)
-X, Y = np.meshgrid(x, y)
-Z = np.full_like(X, 0.5)
+        T = model(X)
 
-def predict_heat(time):
-    data = np.column_stack([
-        X.ravel(), Y.ravel(), Z.ravel(),
-        np.full(X.size, time / 10)
-    ])
-    data = torch.tensor(data, dtype=torch.float32).to(device)
+        grad = torch.autograd.grad(
+            T, X, torch.ones_like(T), create_graph=True
+        )[0]
 
-    with torch.no_grad():
-        result = model(data).cpu().numpy()
+        T_x, T_y, T_z, T_tau = grad[:, 0:1], grad[:, 1:2], grad[:, 2:3], grad[:, 3:4]
 
-    return result.reshape(size, size)
+        T_xx = torch.autograd.grad(T_x, X, torch.ones_like(T_x), create_graph=True)[0][:, 0:1]
+        T_yy = torch.autograd.grad(T_y, X, torch.ones_like(T_y), create_graph=True)[0][:, 1:2]
+        T_zz = torch.autograd.grad(T_z, X, torch.ones_like(T_z), create_graph=True)[0][:, 2:3]
 
-# 6. Interactive Time Slider
-fig, ax = plt.subplots()
-plt.subplots_adjust(bottom=0.25)
+        alpha = torch.exp(log_alpha)
 
-heat = ax.contourf(X, Y, predict_heat(0), 25, cmap="inferno")
-ax.set_title("AeroTwin Temperature Distribution")
-ax.set_xlabel("X")
-ax.set_ylabel("Y")
+        # Heat equation: T_t = alpha * Laplacian(T)
+        physics_loss = torch.mean(
+            (T_tau / 10 - alpha * (T_xx + T_yy + T_zz))**2
+        )
 
-slider_area = plt.axes([0.2, 0.08, 0.65, 0.04])
-slider = Slider(slider_area, "Time (s)", 0, 10, valinit=0)
+        loss = data_loss + physics_loss
+        loss.backward()
+        optimizer.step()
 
-def refresh(value):
-    ax.clear()
-    ax.contourf(X, Y, predict_heat(value), 25, cmap="inferno")
-    ax.set_title(f"Temperature at {value:.1f} seconds")
-    ax.set_xlabel("X")
-    ax.set_ylabel("Y")
-    fig.canvas.draw_idle()
+        if epoch % 300 == 0:
+            print(f"Epoch {epoch}, Loss: {loss.item():.6f}, "
+                  f"Alpha: {alpha.item():.6f}")
 
-slider.on_changed(refresh)
-plt.show()
+    print("Discovered thermal diffusivity:", alpha.item())
+
+    # 5. Time-Series Temperature Playback
+    model.eval()
+
+    grid = 50
+    x = np.linspace(0, 1, grid)
+    y = np.linspace(0, 1, grid)
+    X, Y = np.meshgrid(x, y)
+
+    Z = np.full_like(X, 0.5)
+
+    fig, ax = plt.subplots()
+    plt.subplots_adjust(bottom=0.25)
+
+    def get_temperature(time):
+        points = np.column_stack([
+            X.ravel(), Y.ravel(), Z.ravel(),
+            np.full(X.size, time / 10)
+        ])
+        points = torch.tensor(points, dtype=torch.float32).to(device)
+
+        with torch.no_grad():
+            temp = model(points).cpu().numpy().reshape(grid, grid)
+
+        return temp
+
+    initial_time = 0
+    heatmap = ax.contourf(
+        X, Y, get_temperature(initial_time), 30, cmap="hot"
+    )
+    ax.set_title("AeroTwin - Temperature Propagation")
+    ax.set_xlabel("X Coordinate")
+    ax.set_ylabel("Y Coordinate")
+
+    slider_ax = plt.axes((0.2, 0.08, 0.65, 0.04))
+    time_slider = Slider(
+        slider_ax, "Time (seconds)", 0, 10, valinit=0
+    )
+
+    def update(value):
+        ax.clear()
+        temp = get_temperature(value)
+        ax.contourf(X, Y, temp, 30, cmap="hot")
+        ax.set_title(f"Temperature at Time = {value:.2f} seconds")
+        ax.set_xlabel("X Coordinate")
+        ax.set_ylabel("Y Coordinate")
+        fig.canvas.draw_idle()
+
+    time_slider.on_changed(update)
+
+    plt.show()
+
+
+if __name__ == "__main__":
+    run_week3_inverse_demo()
