@@ -13,7 +13,9 @@ Implements:
 from __future__ import annotations
 
 import os
+import sys
 from dataclasses import asdict, dataclass
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
@@ -24,6 +26,19 @@ from torch.utils.data import DataLoader, TensorDataset
 
 os.environ.setdefault("DDE_BACKEND", "pytorch")
 import deepxde as dde  # noqa: E402
+from deepxde import config as dde_config  # noqa: E402
+
+_SCRIPT_DIR = Path(__file__).resolve().parent
+_REPO_ROOT = _SCRIPT_DIR.parent
+_repo_root_str = str(_REPO_ROOT)
+# Remove pinn/ when invoked directly (python pinn/pinn.py) so pinn.py cannot shadow the pinn namespace package.
+if not __package__:
+    sys.path[:] = [
+        entry for entry in sys.path
+        if Path(entry).resolve() != _SCRIPT_DIR
+    ]
+if _repo_root_str not in sys.path:
+    sys.path.insert(0, _repo_root_str)
 
 from models.pinn_model import (  # noqa: E402
     AeroTwinPINN,
@@ -93,7 +108,7 @@ def load_dataset_splits(
     rng = np.random.default_rng(seed)
     indices = rng.permutation(num_samples)
 
-    val_count = max(1, int(round(num_samples * validation_fraction)))
+    val_count = max(1, round(num_samples * validation_fraction))
     val_idx = indices[:val_count]
     train_idx = indices[val_count:]
 
@@ -145,7 +160,7 @@ def train_week1_baseline(
     )
 
     t_mean = float(np.mean(T_train))
-    t_std = float(max(np.std(T_train), 1.0))
+    t_std = max(float(np.std(T_train)), 1.0)
 
     model = BasicHeatNN(
         bounds=cfg.bounds,
@@ -286,7 +301,7 @@ def train_week2_pinn(
     cfg = physics_config or PhysicsConfig()
     tcfg = train_config or TrainingConfig()
 
-    dde.config.set_random_seed(tcfg.random_seed)
+    dde_config.set_random_seed(tcfg.random_seed)
     torch.manual_seed(tcfg.random_seed)
     np.random.seed(tcfg.random_seed)
 
@@ -320,7 +335,7 @@ def train_week2_pinn(
     )
 
     t_mean = float(np.mean(T_train))
-    t_std = float(max(np.std(T_train), 1.0))
+    t_std = max(float(np.std(T_train)), 1.0)
 
     net = AeroTwinPINN(
         bounds=bounds,
@@ -563,7 +578,7 @@ def run_week3_inverse_demo() -> None:
     ax.set_xlabel("X Coordinate")
     ax.set_ylabel("Y Coordinate")
 
-    slider_ax = plt.axes([0.2, 0.08, 0.65, 0.04])
+    slider_ax = plt.axes((0.2, 0.08, 0.65, 0.04))
     time_slider = Slider(
         slider_ax, "Time (seconds)", 0, 10, valinit=0
     )
