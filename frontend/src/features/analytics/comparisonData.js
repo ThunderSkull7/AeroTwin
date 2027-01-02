@@ -11,7 +11,7 @@ export const BENCHMARK_PROVENANCE_LABEL =
 export const COMPARISON_SERIES_STYLES = Object.freeze({
   pinn: Object.freeze({
     name: 'PINN Prediction',
-    color: '#B87550',
+    color: '#96543A',
     dash: 'solid',
     symbol: 'circle',
   }),
@@ -313,67 +313,234 @@ function formatCoordTuple(xyz) {
 }
 
 /**
- * Build verified PINN vs. Analytical Reference datasets directly from Samarth's
- * audited JSON artifacts (`docs/audits/timeseries_bounds_check.json` and
- * `docs/audits/week2_reference_comparison.json`).
+ * Build verified PINN vs. Analytical Reference datasets from audited repository
+ * JSON artifacts:
+ * - Curves (Blade Centroid & BBox Midpoint): `docs/audits/timeseries_bounds_check.json`
+ *   (preserved because Day 25 benchmark uses a slightly shifted centroid and lacks BBox Midpoint).
+ * - Aggregate error metrics: prefers the verified Day 25 frozen benchmark
+ *   (`results/benchmarks/pinn_vs_reference_metrics.json` + `data/benchmarks/frozen_validation_split.json`)
+ *   when checkpoint/SHA/provenance compatibility checks pass; otherwise falls back to
+ *   `docs/audits/week2_reference_comparison.json`.
  *
- * Does NOT ingest `data/synthetic/benchmark_summary.json` because that artifact
- * uses a different analytical solution (T0 = 300 K, A = 800 K) than the active
- * checkpoint (T_ref = 800 K, A = 250 K).
+ * Does NOT ingest `data/synthetic/benchmark_summary.json` (different T0 = 300 K, A = 800 K solution).
  */
 export function buildComparisonDatasetsFromAudits({
   timeseriesAudit,
   week2Audit,
+  finalBenchmark = null,
+  frozenSplit = null,
 }) {
-  const heldOut = week2Audit?.overall_heldout_grid
-  const gridCount = isFiniteNumber(heldOut?.count) ? heldOut.count : null
-  const gridScope = gridCount
-    ? `Held-out grid (${gridCount.toLocaleString()} pts, t ∈ [0, 10] s)`
-    : 'Held-out grid (t ∈ [0, 10] s)'
-  const auditSource = 'docs/audits/week2_reference_comparison.json'
+  const tsCheckpoint = timeseriesAudit?.checkpoint || null
+  const finalModel =
+    finalBenchmark?.benchmark_label === BENCHMARK_PROVENANCE_TAG &&
+    Array.isArray(finalBenchmark?.models)
+      ? finalBenchmark.models[0]
+      : null
 
-  const verifiedGridMetrics = buildComparisonMetricsView(
-    heldOut
-      ? [
-          {
-            key: 'mae_k',
-            label: 'MAE',
-            value: heldOut.mae_k,
-            unit: 'K',
-            decimals: 2,
-            scope: gridScope,
-            source: auditSource,
-          },
-          {
-            key: 'rmse_k',
-            label: 'RMSE',
-            value: heldOut.rmse_k,
-            unit: 'K',
-            decimals: 2,
-            scope: gridScope,
-            source: auditSource,
-          },
-          {
-            key: 'rel_l2_total',
-            label: 'Rel L₂',
-            value: heldOut.rel_l2_total,
-            format: 'percent',
-            decimals: 3,
-            scope: gridScope,
-            source: auditSource,
-          },
-          {
-            key: 'pde_residual_mse_k2_s2',
-            label: 'PDE Residual MSE',
-            value: heldOut.pde_residual_mse_k2_s2,
-            unit: '(K/s)²',
-            decimals: 2,
-            scope: gridScope,
-            source: auditSource,
-          },
-        ]
-      : [],
-  )
+  const shaMatches =
+    !frozenSplit?.locked_npz_sha256 ||
+    finalBenchmark?.validation_npz_sha256 === frozenSplit.locked_npz_sha256
+
+  const checkpointMatches =
+    Boolean(finalModel) &&
+    (!tsCheckpoint || finalModel.checkpoint_path === tsCheckpoint) &&
+    shaMatches
+
+  let verifiedGridMetrics = []
+  let heldOutCount = null
+  let pdeEvalCount = null
+  let meshEvalCount = null
+  let below800kCount = null
+  let violations300To1300 = null
+  let relL2Perturbation = null
+  let pdeResidualRmsKS = null
+  let metricsSource = null
+  let provenanceSummary = null
+  let provenanceItems = []
+
+  if (checkpointMatches && finalModel?.accuracy_metrics) {
+    const acc = finalModel.accuracy_metrics
+    heldOutCount = isFiniteNumber(frozenSplit?.splits?.val_grid_reference?.count)
+      ? frozenSplit.splits.val_grid_reference.count
+      : null
+    pdeEvalCount = isFiniteNumber(frozenSplit?.splits?.val_interior?.count)
+      ? frozenSplit.splits.val_interior.count
+      : null
+    meshEvalCount = isFiniteNumber(frozenSplit?.splits?.val_playback_mesh?.total_frame_evaluations)
+      ? frozenSplit.splits.val_playback_mesh.total_frame_evaluations
+      : null
+    below800kCount = isFiniteNumber(acc.below_800k_count) ? acc.below_800k_count : null
+    violations300To1300 = isFiniteNumber(acc.violations_300_1300) ? acc.violations_300_1300 : null
+    relL2Perturbation = isFiniteNumber(acc.rel_l2_perturbation) ? acc.rel_l2_perturbation : null
+    pdeResidualRmsKS = isFiniteNumber(acc.pde_residual_rms_k_s) ? acc.pde_residual_rms_k_s : null
+    metricsSource = 'results/benchmarks/pinn_vs_reference_metrics.json'
+
+    const gridScope = heldOutCount
+      ? `Frozen 4D grid (${heldOutCount.toLocaleString()} pts)`
+      : 'Frozen 4D grid'
+    const pdeScope = pdeEvalCount
+      ? `Interior split (${pdeEvalCount.toLocaleString()} pts)`
+      : 'Interior split'
+
+    verifiedGridMetrics = buildComparisonMetricsView([
+      {
+        key: 'mae_k',
+        label: 'MAE',
+        value: acc.reference_mae_k,
+        unit: 'K',
+        decimals: 2,
+        scope: gridScope,
+        source: metricsSource,
+      },
+      {
+        key: 'rmse_k',
+        label: 'RMSE',
+        value: acc.reference_rmse_k,
+        unit: 'K',
+        decimals: 2,
+        scope: gridScope,
+        source: metricsSource,
+      },
+      {
+        key: 'rel_l2_total',
+        label: 'Rel L₂ (Total)',
+        value: acc.rel_l2_total,
+        format: 'percent',
+        decimals: 3,
+        scope: gridScope,
+        source: metricsSource,
+      },
+      {
+        key: 'pde_residual_mse_k2_s2',
+        label: 'PDE Residual MSE',
+        value: acc.pde_residual_mse_k2_s2,
+        unit: '(K/s)²',
+        decimals: 2,
+        scope: pdeScope,
+        source: metricsSource,
+      },
+    ])
+
+    const parts = [
+      'Analytical 3D heat-equation reference (not CFD or FEA ground truth).',
+      'Comparison curves: fixed interior centroid and bounding-box midpoint probes over 0–10 s.',
+    ]
+    if (heldOutCount !== null && pdeEvalCount !== null) {
+      parts.push(
+        `Aggregate metrics: frozen ${heldOutCount.toLocaleString()}-point 4D grid; PDE residual on ${pdeEvalCount.toLocaleString()} interior points.`,
+      )
+    }
+    if (relL2Perturbation !== null) {
+      parts.push(`Rel L₂ (Perturbation vs 800 K): ${(relL2Perturbation * 100).toFixed(2)}%.`)
+    }
+    if (pdeResidualRmsKS !== null) {
+      parts.push(`PDE RMS: ${pdeResidualRmsKS.toFixed(2)} K/s.`)
+    }
+    if (below800kCount !== null && violations300To1300 !== null) {
+      const meshSuffix = meshEvalCount !== null ? ` of ${meshEvalCount.toLocaleString()}` : ''
+      parts.push(
+        `Analytical floor: ${below800kCount.toLocaleString()}${meshSuffix} mesh evaluations fall below 800 K (${violations300To1300} outside the 300–1300 K operating window).`,
+      )
+    }
+    provenanceSummary = parts.join(' ')
+    provenanceItems = [
+      {
+        label: 'Methodology',
+        text: 'Analytical 3D heat-equation reference (not CFD or FEA ground truth).',
+      },
+      {
+        label: 'Comparison curves',
+        text: 'Fixed interior centroid and bounding-box midpoint probes over 0–10 s.',
+      },
+      {
+        label: 'Aggregate metrics',
+        text:
+          heldOutCount !== null && pdeEvalCount !== null
+            ? `Frozen ${heldOutCount.toLocaleString()}-point 4D grid; PDE residual evaluated on ${pdeEvalCount.toLocaleString()} interior points.`
+            : 'Frozen validation split (exact counts unavailable).',
+      },
+      {
+        label: 'Known limitation',
+        text:
+          below800kCount !== null && violations300To1300 !== null
+            ? `${below800kCount.toLocaleString()}${meshEvalCount !== null ? ` of ${meshEvalCount.toLocaleString()}` : ''} mesh evaluations fall below the 800 K analytical floor (${violations300To1300} outside the 300–1300 K operating window — operating-window compliance does not imply complete physical accuracy).`
+            : 'Analytical lower-bound compliance must be assessed separately from the 300–1300 K operating window.',
+      },
+    ]
+  } else {
+    const heldOut = week2Audit?.overall_heldout_grid
+    heldOutCount = isFiniteNumber(heldOut?.count) ? heldOut.count : null
+    pdeEvalCount = heldOutCount
+    relL2Perturbation = isFiniteNumber(heldOut?.rel_l2_perturbation)
+      ? heldOut.rel_l2_perturbation
+      : null
+    pdeResidualRmsKS = isFiniteNumber(heldOut?.pde_residual_rms_k_s)
+      ? heldOut.pde_residual_rms_k_s
+      : null
+    metricsSource = 'docs/audits/week2_reference_comparison.json'
+
+    const gridScope = heldOutCount
+      ? `Held-out grid (${heldOutCount.toLocaleString()} pts)`
+      : 'Held-out grid'
+
+    verifiedGridMetrics = buildComparisonMetricsView(
+      heldOut
+        ? [
+            {
+              key: 'mae_k',
+              label: 'MAE',
+              value: heldOut.mae_k,
+              unit: 'K',
+              decimals: 2,
+              scope: gridScope,
+              source: metricsSource,
+            },
+            {
+              key: 'rmse_k',
+              label: 'RMSE',
+              value: heldOut.rmse_k,
+              unit: 'K',
+              decimals: 2,
+              scope: gridScope,
+              source: metricsSource,
+            },
+            {
+              key: 'rel_l2_total',
+              label: 'Rel L₂',
+              value: heldOut.rel_l2_total,
+              format: 'percent',
+              decimals: 3,
+              scope: gridScope,
+              source: metricsSource,
+            },
+            {
+              key: 'pde_residual_mse_k2_s2',
+              label: 'PDE Residual MSE',
+              value: heldOut.pde_residual_mse_k2_s2,
+              unit: '(K/s)²',
+              decimals: 2,
+              scope: gridScope,
+              source: metricsSource,
+            },
+          ]
+        : [],
+    )
+
+    const countText = heldOutCount !== null
+      ? `Evaluated on ${heldOutCount.toLocaleString()} held-out points.`
+      : 'Evaluation sample count unavailable.'
+    provenanceSummary = `Analytical 3D heat-equation reference (not CFD or FEA ground truth). ${countText}`
+    provenanceItems = [
+      {
+        label: 'Methodology',
+        text: 'Analytical 3D heat-equation reference (not CFD or FEA ground truth).',
+      },
+      {
+        label: 'Comparison curves & metrics',
+        text: `Fixed probe locations over 0–10 s; ${countText}`,
+      },
+    ]
+  }
 
   const timestamps = Array.isArray(timeseriesAudit?.timestamps)
     ? timeseriesAudit.timestamps
@@ -381,11 +548,12 @@ export function buildComparisonDatasetsFromAudits({
   const probeCoord = formatCoordTuple(timeseriesAudit?.probe_xyz_m)
   const bboxCoord = formatCoordTuple(timeseriesAudit?.bbox_center_xyz_m)
   const checkpoint =
-    timeseriesAudit?.checkpoint || week2Audit?.checkpoint_path || 'Unknown checkpoint'
+    tsCheckpoint || finalModel?.checkpoint_path || week2Audit?.checkpoint_path || 'Unknown checkpoint'
   const benchmarkId =
     week2Audit?.checkpoint_metadata?.benchmark ||
     'analytical_rectangular_domain_heat_equation'
-  const epochs = week2Audit?.checkpoint_metadata?.completed_epochs ?? null
+  const epochs =
+    finalModel?.checkpoint_epochs ?? week2Audit?.checkpoint_metadata?.completed_epochs ?? null
   const provenanceSource =
     'docs/audits/timeseries_bounds_check.json (Samarth, Week 3 Day 19)'
 
@@ -409,6 +577,9 @@ export function buildComparisonDatasetsFromAudits({
     epochs,
     provenanceTag: BENCHMARK_PROVENANCE_TAG,
     source: provenanceSource,
+    metricsSource,
+    provenanceSummary,
+    provenanceItems,
     pinnSeries: timestamps.map((row) => ({
       t: row.t_s,
       y: row.interior_probe_k,
@@ -442,6 +613,9 @@ export function buildComparisonDatasetsFromAudits({
     epochs,
     provenanceTag: BENCHMARK_PROVENANCE_TAG,
     source: provenanceSource,
+    metricsSource,
+    provenanceSummary,
+    provenanceItems,
     pinnSeries: timestamps.map((row) => ({
       t: row.t_s,
       y: row.bbox_center_probe_k,
@@ -460,7 +634,16 @@ export function buildComparisonDatasetsFromAudits({
     bbox_midpoint: bboxDataset,
     verifiedGridMetrics,
     domainTotalPoints: timeseriesAudit?.domain_counts?.total ?? null,
-    heldOutCount: gridCount,
+    heldOutCount,
+    pdeEvalCount,
+    meshEvalCount,
+    below800kCount,
+    violations300To1300,
+    relL2Perturbation,
+    pdeResidualRmsKS,
+    metricsSource,
+    provenanceSummary,
+    provenanceItems,
     benchmarkId,
     checkpoint,
     epochs,

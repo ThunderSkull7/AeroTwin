@@ -260,6 +260,39 @@ export function buildTimeSweepCoordinates({
 }
 
 /**
+ * Determine whether a multi-point prediction sequence shares a single fixed
+ * spatial (x, y, z) coordinate so unrelated spatial samples are never plotted
+ * as a fixed-point temperature time series.
+ */
+export function isFixedPointSeries(points, epsilon = 1e-6) {
+  if (!Array.isArray(points) || points.length === 0) return false
+  const first = points[0]
+  if (
+    !first ||
+    !isFiniteNumber(first.x) ||
+    !isFiniteNumber(first.y) ||
+    !isFiniteNumber(first.z)
+  ) {
+    return false
+  }
+  for (let i = 1; i < points.length; i++) {
+    const pt = points[i]
+    if (
+      !pt ||
+      !isFiniteNumber(pt.x) ||
+      !isFiniteNumber(pt.y) ||
+      !isFiniteNumber(pt.z) ||
+      Math.abs(pt.x - first.x) > epsilon ||
+      Math.abs(pt.y - first.y) > epsilon ||
+      Math.abs(pt.z - first.z) > epsilon
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
+/**
  * Find an exact point matching activeTimeS (within floating-point epsilon).
  * Never interpolates when no exact timestamp sample exists.
  */

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import EmptyState from '../../components/EmptyState'
 import SectionPanel from '../../components/SectionPanel'
 import StatusBadge from '../../components/StatusBadge'
@@ -9,26 +9,88 @@ import {
   getComparisonViewState,
   validateComparisonDataset,
 } from './comparisonData.js'
+import { loadComparisonDatasets } from './comparisonLoader.js'
+import { isWithinViewportMargin, loadPlotly } from './plotlyLoader.js'
 import './Analytics.css'
 
 /**
- * PINN vs. Analytical Reference comparison panel reusing AeroTwin's lazy Plotly
- * loading, ResizeObserver reuse, and Plotly.react redraw-gating patterns.
+ * PINN vs. Analytical Reference comparison panel with genuine viewport-deferred
+ * Plotly + benchmark JSON loading and targeted relayout updates on timestep change.
  */
-export default function ComparisonChart({
-  datasets,
+function ComparisonChartComponent({
+  datasets: datasetsProp = null,
   selectedKey,
   onSelectKey,
   activeTimeS = null,
   status = 'ready',
   errorMessage = '',
 }) {
+  const hostWrapRef = useRef(null)
   const plotRef = useRef(null)
   const plotlyModuleRef = useRef(null)
   const resizeObserverRef = useRef(null)
   const lastPlotContainerRef = useRef(null)
+  const lastBaseSignatureRef = useRef(null)
   const lastPlotSignatureRef = useRef(null)
-  const [plotError, setPlotError] = useState(null)
+  const [plotErrorState, setPlotErrorState] = useState(null)
+  const [isVisibleOnce, setIsVisibleOnce] = useState(false)
+  const [loadedBundle, setLoadedBundle] = useState(null)
+  const [bundleError, setBundleError] = useState('')
+
+  // Defer Plotly and comparison-only benchmark JSON imports until near viewport
+  useEffect(() => {
+    if (isVisibleOnce) return undefined
+    const el = hostWrapRef.current
+    if (!el) return undefined
+
+    if (isWithinViewportMargin(el.getBoundingClientRect(), window.innerHeight || 0, 120)) {
+      setIsVisibleOnce(true)
+      return undefined
+    }
+
+    if (typeof IntersectionObserver === 'undefined') {
+      setIsVisibleOnce(true)
+      return undefined
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setIsVisibleOnce(true)
+          observer.disconnect()
+        }
+      },
+      { rootMargin: '120px 0px' },
+    )
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [isVisibleOnce])
+
+  useEffect(() => {
+    if (datasetsProp || !isVisibleOnce || loadedBundle) return undefined
+    let cancelled = false
+    setBundleError('')
+    loadComparisonDatasets()
+      .then((bundle) => {
+        if (!cancelled) setLoadedBundle(bundle)
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setBundleError(err?.message || 'Unable to load reference benchmark datasets.')
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [datasetsProp, isVisibleOnce, loadedBundle])
+
+  const datasets = datasetsProp || loadedBundle
+  const effectiveStatus = !datasetsProp && !loadedBundle
+    ? bundleError
+      ? 'error'
+      : 'loading'
+    : status
+  const effectiveErrorMessage = bundleError || errorMessage
 
   const activeDataset = useMemo(() => {
     if (!datasets) return null
@@ -40,15 +102,40 @@ export default function ComparisonChart({
     [activeDataset],
   )
 
+  const baseKey = useMemo(
+    () =>
+      buildComparisonRenderSignature({
+        datasetId: activeDataset?.id,
+        points: validation.points,
+        activeTimeS: null,
+        colors: null,
+      }),
+    [activeDataset, validation.points],
+  )
+  const attemptKey = useMemo(
+    () =>
+      buildComparisonRenderSignature({
+        datasetId: activeDataset?.id,
+        points: validation.points,
+        activeTimeS,
+        colors: null,
+      }) + `@${effectiveStatus}`,
+    [activeDataset, validation.points, activeTimeS, effectiveStatus],
+  )
+  const plotError =
+    plotErrorState && plotErrorState.key === attemptKey
+      ? plotErrorState.message
+      : null
+
   const view = useMemo(
     () =>
       getComparisonViewState(validation, {
-        status: plotError ? 'error' : status,
-        errorMessage: plotError || errorMessage,
+        status: plotError ? 'error' : effectiveStatus,
+        errorMessage: plotError || effectiveErrorMessage,
         activeDatasetKey: selectedKey,
         responseDatasetKey: activeDataset ? activeDataset.id : selectedKey,
       }),
-    [validation, plotError, status, errorMessage, selectedKey, activeDataset],
+    [validation, plotError, effectiveStatus, effectiveErrorMessage, selectedKey, activeDataset],
   )
 
   const activeSample = useMemo(
@@ -58,6 +145,15 @@ export default function ComparisonChart({
         : null,
     [view.state, validation.points, activeTimeS],
   )
+
+  const accessibleSummary = useMemo(() => {
+    if (view.state !== 'plot' || !validation.points.length) return ''
+    const loc = activeDataset?.label || 'selected location'
+    const base = `PINN prediction (solid line, circle markers) versus Analytical Reference (dashed line, diamond markers) at ${loc}, ${validation.points.length} samples from 0 to 10 s.`
+    if (!activeSample) return base
+    const sign = activeSample.diffK >= 0 ? '+' : ''
+    return `${base} At t = ${activeSample.t} s: PINN ${activeSample.pinnK.toFixed(2)} K, Reference ${activeSample.referenceK.toFixed(2)} K, difference ${sign}${activeSample.diffK.toFixed(2)} K.`
+  }, [view.state, validation.points, activeDataset, activeSample])
 
   useEffect(() => {
     const container = plotRef.current
@@ -70,19 +166,28 @@ export default function ComparisonChart({
         plotlyModuleRef.current.purge(lastPlotContainerRef.current)
       }
       lastPlotContainerRef.current = null
+      lastBaseSignatureRef.current = null
       lastPlotSignatureRef.current = null
       return undefined
     }
+
+    if (!isVisibleOnce) return undefined
 
     const computed = getComputedStyle(document.documentElement)
     const themeColors = {
       text: computed.getPropertyValue('--color-dark').trim() || '#302D2A',
       muted: computed.getPropertyValue('--color-muted-text').trim() || '#635950',
       border: computed.getPropertyValue('--color-border').trim() || '#CFC6BC',
-      pinn: COMPARISON_SERIES_STYLES.pinn.color,
-      reference: COMPARISON_SERIES_STYLES.reference.color,
+      pinn:
+        computed.getPropertyValue('--color-chart-pinn').trim() ||
+        COMPARISON_SERIES_STYLES.pinn.color,
+      reference:
+        computed.getPropertyValue('--color-chart-ref').trim() ||
+        COMPARISON_SERIES_STYLES.reference.color,
+      inputBg: computed.getPropertyValue('--color-input-bg').trim() || '#FFFDF9',
+      fontSans: computed.getPropertyValue('--font-sans').trim() || 'system-ui, sans-serif',
     }
-
+    const baseSignature = `${baseKey}#${themeColors.text}|${themeColors.muted}|${themeColors.border}|${themeColors.pinn}|${themeColors.reference}`
     const signature = buildComparisonRenderSignature({
       datasetId: activeDataset?.id,
       points: validation.points,
@@ -101,14 +206,41 @@ export default function ComparisonChart({
 
     async function renderPlot() {
       try {
-        let Plotly = plotlyModuleRef.current
-        if (!Plotly) {
-          const mod = await import('plotly.js-dist-min')
-          Plotly = mod.default || mod
-          if (cancelled || !plotRef.current) return
-          plotlyModuleRef.current = Plotly
-        }
+        const Plotly = plotlyModuleRef.current || (await loadPlotly())
         if (cancelled || !plotRef.current) return
+        plotlyModuleRef.current = Plotly
+
+        const hasActiveTime =
+          typeof activeTimeS === 'number' && Number.isFinite(activeTimeS)
+        const nextShapes = hasActiveTime
+          ? [
+              {
+                type: 'line',
+                xref: 'x',
+                x0: activeTimeS,
+                x1: activeTimeS,
+                yref: 'paper',
+                y0: 0,
+                y1: 1,
+                line: {
+                  color: 'rgba(150, 84, 58, 0.5)',
+                  width: 1.5,
+                  dash: 'dot',
+                },
+              },
+            ]
+          : []
+
+        // Fast path: move active-timestep dotted line only via relayout
+        if (
+          lastPlotContainerRef.current === container &&
+          lastBaseSignatureRef.current === baseSignature
+        ) {
+          await Plotly.relayout(container, { shapes: nextShapes })
+          if (cancelled) return
+          lastPlotSignatureRef.current = signature
+          return
+        }
 
         const tVals = validation.points.map((pt) => pt.t)
         const pinnVals = validation.points.map((pt) => pt.pinnK)
@@ -128,7 +260,7 @@ export default function ComparisonChart({
             },
             marker: {
               color: themeColors.pinn,
-              size: 6,
+              size: 6.5,
               symbol: COMPARISON_SERIES_STYLES.pinn.symbol,
             },
             hovertemplate:
@@ -147,16 +279,13 @@ export default function ComparisonChart({
             },
             marker: {
               color: themeColors.reference,
-              size: 6,
+              size: 6.5,
               symbol: COMPARISON_SERIES_STYLES.reference.symbol,
             },
             hovertemplate:
               'Analytical Reference<br>t = %{x:.3~g} s<br>T = %{y:.2f} K<extra></extra>',
           },
         ]
-
-        const hasActiveTime =
-          typeof activeTimeS === 'number' && Number.isFinite(activeTimeS)
 
         const layout = {
           autosize: true,
@@ -165,48 +294,44 @@ export default function ComparisonChart({
             orientation: 'h',
             x: 0,
             xanchor: 'left',
-            y: 1.02,
+            y: 1.03,
             yanchor: 'bottom',
-            font: { color: themeColors.text, size: 12 },
+            font: { family: themeColors.fontSans, color: themeColors.text, size: 12 },
           },
-          margin: { l: 58, r: 20, t: 44, b: 48 },
+          margin: { l: 56, r: 16, t: 38, b: 44 },
           paper_bgcolor: 'transparent',
           plot_bgcolor: 'transparent',
-          font: { color: themeColors.text, size: 12 },
+          font: { family: themeColors.fontSans, color: themeColors.text, size: 12 },
+          hoverlabel: {
+            bgcolor: themeColors.inputBg,
+            bordercolor: themeColors.border,
+            font: { family: themeColors.fontSans, color: themeColors.text, size: 12 },
+          },
           xaxis: {
-            title: { text: 'Time (s)', font: { color: themeColors.muted, size: 12 } },
+            title: {
+              text: 'Time (s)',
+              standoff: 8,
+              font: { color: themeColors.muted, size: 12.5 },
+            },
             gridcolor: themeColors.border,
             zerolinecolor: themeColors.border,
-            tickfont: { color: themeColors.muted },
+            tickfont: { color: themeColors.muted, size: 12 },
             dtick: 1,
           },
           yaxis: {
-            title: { text: 'Temperature (K)', font: { color: themeColors.muted, size: 12 } },
+            title: {
+              text: 'Temperature (K)',
+              standoff: 8,
+              font: { color: themeColors.muted, size: 12.5 },
+            },
             gridcolor: themeColors.border,
             zerolinecolor: themeColors.border,
-            tickfont: { color: themeColors.muted },
+            tickfont: { color: themeColors.muted, size: 12 },
             range: validation.yRange
               ? [validation.yRange.min, validation.yRange.max]
               : undefined,
           },
-          shapes: hasActiveTime
-            ? [
-                {
-                  type: 'line',
-                  xref: 'x',
-                  x0: activeTimeS,
-                  x1: activeTimeS,
-                  yref: 'paper',
-                  y0: 0,
-                  y1: 1,
-                  line: {
-                    color: 'rgba(184, 117, 80, 0.5)',
-                    width: 1.5,
-                    dash: 'dot',
-                  },
-                },
-              ]
-            : [],
+          shapes: nextShapes,
         }
 
         await Plotly.react(container, traces, layout, {
@@ -216,6 +341,7 @@ export default function ComparisonChart({
         if (cancelled) return
 
         lastPlotContainerRef.current = container
+        lastBaseSignatureRef.current = baseSignature
         lastPlotSignatureRef.current = signature
 
         if (!resizeObserverRef.current) {
@@ -228,8 +354,12 @@ export default function ComparisonChart({
         }
       } catch (err) {
         if (!cancelled) {
+          lastBaseSignatureRef.current = null
           lastPlotSignatureRef.current = null
-          setPlotError(err?.message || 'Unable to render comparison chart.')
+          setPlotErrorState({
+            key: attemptKey,
+            message: err?.message || 'Unable to render comparison chart.',
+          })
         }
       }
     }
@@ -239,7 +369,7 @@ export default function ComparisonChart({
     return () => {
       cancelled = true
     }
-  }, [view.state, activeDataset, validation, activeTimeS])
+  }, [view.state, activeDataset, validation, activeTimeS, attemptKey, baseKey, isVisibleOnce])
 
   useEffect(() => {
     return () => {
@@ -251,6 +381,7 @@ export default function ComparisonChart({
         plotlyModuleRef.current.purge(lastPlotContainerRef.current)
       }
       lastPlotContainerRef.current = null
+      lastBaseSignatureRef.current = null
       lastPlotSignatureRef.current = null
     }
   }, [])
@@ -273,92 +404,116 @@ export default function ComparisonChart({
           : null
 
   const metrics = activeDataset?.metrics || []
+  const provenanceItems = activeDataset?.provenanceItems || []
 
   return (
-    <SectionPanel
-      id="comparison-chart"
-      title="PINN vs. Analytical Reference"
-      subtitle={subtitle}
-      status={badge ? badge.label : null}
-      statusTone={badge ? badge.tone : undefined}
-      headerRight={
-        headerReadout ? (
-          <span className="chart-header-readout">{headerReadout}</span>
-        ) : null
-      }
-      className="chart-container-panel comparison-panel"
-    >
-      <div className="comparison-toolbar">
-        <div
-          className="comparison-tabs"
-          role="group"
-          aria-label="Reference benchmark location"
-        >
-          {[
-            { id: 'interior_centroid', label: 'Blade Centroid' },
-            { id: 'bbox_midpoint', label: 'BBox Midpoint' },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              className={`scale-toggle__btn${selectedKey === tab.id ? ' scale-toggle__btn--active' : ''}`}
-              aria-pressed={selectedKey === tab.id}
-              onClick={() => {
-                setPlotError(null)
-                onSelectKey?.(tab.id)
-              }}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        <StatusBadge label="Analytical Reference · Not CFD" tone="muted" />
-      </div>
-
-      {validation.omittedCount > 0 && view.state === 'plot' && (
-        <p className="chart-omitted-note">
-          {validation.omittedCount} invalid{' '}
-          {validation.omittedCount === 1 ? 'sample' : 'samples'} omitted
-        </p>
-      )}
-
-      {view.state === 'error' ? (
-        <EmptyState title="Comparison chart unavailable" description={view.reason} />
-      ) : view.state === 'loading' ? (
-        <EmptyState
-          title="Loading comparison dataset…"
-          description="Validating reference alignment and units."
-        />
-      ) : view.state === 'unavailable' || view.state === 'stale' ? (
-        <EmptyState
-          title="Reference comparison unavailable"
-          description={view.reason}
-        />
-      ) : (
-        <div className="chart-plot-area comparison-plot-area">
+    <div ref={hostWrapRef} className="comparison-visibility-anchor">
+      <SectionPanel
+        id="comparison-chart"
+        title="PINN vs. Analytical Reference"
+        subtitle={subtitle}
+        status={badge ? badge.label : null}
+        statusTone={badge ? badge.tone : undefined}
+        headerRight={
+          headerReadout ? (
+            <span className="chart-header-readout">{headerReadout}</span>
+          ) : null
+        }
+        className="chart-container-panel comparison-panel"
+      >
+        <div className="comparison-toolbar">
           <div
-            ref={plotRef}
-            className="temperature-plotly-host"
-            aria-label="PINN prediction versus analytical reference temperature chart"
+            className="comparison-tabs"
+            role="group"
+            aria-label="Reference benchmark location"
+          >
+            {[
+              { id: 'interior_centroid', label: 'Blade Centroid' },
+              { id: 'bbox_midpoint', label: 'BBox Midpoint' },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                className={`scale-toggle__btn${selectedKey === tab.id ? ' scale-toggle__btn--active' : ''}`}
+                aria-pressed={selectedKey === tab.id}
+                onClick={() => {
+                  setPlotErrorState(null)
+                  onSelectKey?.(tab.id)
+                }}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <StatusBadge label="Analytical Reference · Not CFD" tone="muted" />
+        </div>
+
+        {validation.omittedCount > 0 && view.state === 'plot' && (
+          <p className="chart-omitted-note">
+            {validation.omittedCount} invalid{' '}
+            {validation.omittedCount === 1 ? 'sample' : 'samples'} omitted
+          </p>
+        )}
+
+        {view.state === 'error' ? (
+          <EmptyState title="Comparison chart unavailable" description={view.reason} />
+        ) : view.state === 'loading' ? (
+          <EmptyState
+            title="Loading comparison dataset…"
+            description="Validating reference alignment and units."
           />
-        </div>
-      )}
+        ) : view.state === 'unavailable' || view.state === 'stale' ? (
+          <EmptyState
+            title="Reference comparison unavailable"
+            description={view.reason}
+          />
+        ) : (
+          <div className="chart-plot-area comparison-plot-area">
+            {accessibleSummary && <p className="sr-only">{accessibleSummary}</p>}
+            <div
+              ref={plotRef}
+              className="temperature-plotly-host"
+              role="img"
+              aria-label={
+                accessibleSummary ||
+                'PINN prediction versus analytical reference temperature chart'
+              }
+            />
+          </div>
+        )}
 
-      {metrics.length > 0 && (
-        <div className="comparison-metrics-strip" aria-label="Verified benchmark error metrics">
-          {metrics.map((metric) => (
-            <div key={metric.key} className="comparison-metric">
-              <span className="comparison-metric__label">{metric.label}</span>
-              <strong className="comparison-metric__value">{metric.displayValue}</strong>
-            </div>
-          ))}
-        </div>
-      )}
+        {metrics.length > 0 && (
+          <div className="comparison-metrics-strip" aria-label="Verified benchmark error metrics">
+            {metrics.map((metric) => (
+              <div key={metric.key} className="comparison-metric">
+                <span className="comparison-metric__label">{metric.label}</span>
+                <strong className="comparison-metric__value">{metric.displayValue}</strong>
+                {metric.scope && (
+                  <span className="comparison-metric__scope">{metric.scope}</span>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
 
-      <p className="comparison-provenance">
-        Analytical 3D heat-equation reference (not CFD). Evaluated on 13,182 held-out points.
-      </p>
-    </SectionPanel>
+        {provenanceItems.length > 0 ? (
+          <ul className="comparison-provenance" aria-label="Benchmark source and limitation notes">
+            {provenanceItems.map((item) => (
+              <li key={item.label}>
+                <strong>{item.label}:</strong> {item.text}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="comparison-provenance">
+            {activeDataset?.provenanceSummary ||
+              'Analytical 3D heat-equation reference (not CFD).'}
+          </p>
+        )}
+      </SectionPanel>
+    </div>
   )
 }
+
+export default memo(ComparisonChartComponent)
