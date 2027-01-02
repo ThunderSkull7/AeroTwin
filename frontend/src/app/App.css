@@ -97,14 +97,14 @@
 .dashboard-grid {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  grid-template-rows: auto 1fr auto auto auto;
+  grid-template-rows: minmax(0, 1.48fr) minmax(0, 1fr) auto auto auto;
   grid-template-areas:
     "viewer model"
     "viewer legend"
     "inference inference"
     "comparison comparison"
     "history history";
-  align-items: start;
+  align-items: stretch;
   gap: var(--grid-gap);
 }
 
@@ -117,12 +117,22 @@
 
 .model-info-panel {
   grid-area: model;
-  align-self: start;
+  align-self: stretch;
+}
+
+.model-info-panel .model-list {
+  flex: 1;
+}
+
+.model-info-panel .model-row {
+  flex: 1;
+  align-items: center;
 }
 
 .legend-panel {
   grid-area: legend;
-  align-self: start;
+  align-self: stretch;
+  justify-content: space-between;
   container-type: inline-size;
 }
 
@@ -139,15 +149,20 @@
   min-width: 0;
 }
 
-/* Balanced 2-col desktop: form left, chart right, compact full-width result beneath both */
+/* Balanced 2-col desktop: form left, chart right (matched heights), compact full-width result beneath both */
 .inference-grid {
   display: grid;
   grid-template-columns: minmax(0, 42fr) minmax(0, 58fr);
   grid-template-areas:
     "form chart"
     "result result";
-  align-items: start;
+  align-items: stretch;
   gap: var(--grid-gap);
+}
+
+/* Collapse the reserved result row and its grid gap when no prediction result is rendered */
+.inference-grid:not(:has(.result-card)) {
+  grid-template-areas: "form chart";
 }
 
 .inference-card {
@@ -162,6 +177,25 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
+}
+
+.inference-chart-card > .chart-visibility-anchor,
+.inference-chart-card .chart-container-panel,
+.inference-chart-card .panel-body {
+  flex: 1;
+  min-height: 0;
+}
+
+.inference-chart-card .chart-plot-area,
+.inference-chart-card .empty-state {
+  flex: 1;
+  height: auto;
+  min-height: 310px;
+}
+
+.inference-chart-card .temperature-plotly-host {
+  flex: 1;
+  min-height: 260px;
 }
 
 .inference-form {
@@ -893,6 +927,18 @@ footer {
       "inference"
       "comparison"
       "history";
+    align-items: start;
+  }
+
+  .model-info-panel,
+  .legend-panel {
+    align-self: start;
+    justify-content: flex-start;
+  }
+
+  .model-info-panel .model-list,
+  .model-info-panel .model-row {
+    flex: initial;
   }
 
   .inference-grid {
@@ -901,6 +947,27 @@ footer {
       "form"
       "result"
       "chart";
+    align-items: start;
+  }
+
+  .inference-grid:not(:has(.result-card)) {
+    grid-template-areas:
+      "form"
+      "chart";
+  }
+
+  .inference-chart-card > .chart-visibility-anchor,
+  .inference-chart-card .chart-container-panel,
+  .inference-chart-card .panel-body,
+  .inference-chart-card .chart-plot-area,
+  .inference-chart-card .empty-state,
+  .inference-chart-card .temperature-plotly-host {
+    flex: initial;
+  }
+
+  .inference-chart-card .chart-plot-area {
+    height: 310px;
+    min-height: 0;
   }
 
   .result-body {
@@ -970,6 +1037,10 @@ footer {
 
   .btn-primary {
     width: 100%;
+  }
+
+  .inference-chart-card .chart-plot-area {
+    height: 270px;
   }
 
   /* Exact column widths align initial scroll view on clean column boundaries (zero sliced headings or units) */
