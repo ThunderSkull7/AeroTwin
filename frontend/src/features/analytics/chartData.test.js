@@ -98,3 +98,24 @@ test('buildChartRenderSignature is stable for identical inputs and changes on da
     }),
   )
 })
+
+test('isFixedPointSeries accepts same-coordinate time sweeps and rejects multi-location runs', async () => {
+  const { isFixedPointSeries } = await import('./chartData.js')
+  assert.equal(
+    isFixedPointSeries([
+      { x: -0.04, y: 0.018, z: 0.01, t: 0, temperature_k: 1000 },
+      { x: -0.04, y: 0.018, z: 0.01, t: 5, temperature_k: 940 },
+      { x: -0.04, y: 0.018, z: 0.01, t: 10, temperature_k: 870 },
+    ]),
+    true,
+  )
+  assert.equal(
+    isFixedPointSeries([
+      { x: -0.04, y: 0.018, z: 0.01, t: 0, temperature_k: 1000 },
+      { x: -0.02, y: 0.012, z: 0.005, t: 0, temperature_k: 910 },
+    ]),
+    false,
+  )
+  assert.equal(isFixedPointSeries([]), false)
+  assert.equal(isFixedPointSeries([{ x: null, y: 0, z: 0, t: 0 }]), false)
+})

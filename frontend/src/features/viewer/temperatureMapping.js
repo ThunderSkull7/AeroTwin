@@ -1,4 +1,4 @@
-import { sampleTurboRgb } from './colormap.js'
+import { sampleTurboLinearRgb } from './colormap.js'
 
 export const TEMP_VALIDITY_LIMITS_K = Object.freeze({ min: 200, max: 2000 })
 export const TEMP_COLOR_SCALE_K = Object.freeze({ min: 300, max: 1300 })
@@ -202,7 +202,7 @@ export function buildVertexColorBuffer(
       : new Float32Array(requiredLength)
 
   for (let i = 0; i < expectedCount; i++) {
-    const [r, g, b] = sampleTurboRgb(temperatures[i], scaleMin, scaleMax)
+    const [r, g, b] = sampleTurboLinearRgb(temperatures[i], scaleMin, scaleMax)
     colors[i * 3] = r
     colors[i * 3 + 1] = g
     colors[i * 3 + 2] = b
@@ -226,27 +226,111 @@ export function getViewerUnavailableMessage(detail, hasMesh = true) {
 }
 
 /**
- * Derive legend display state from a temperature range.
- * Never returns fabricated or default 300-1300 K numbers when unavailable.
+ * Derive legend display state from a temperature range and renderer status.
+ * Distinguishes valid current data, retained cached data during WebGL failure,
+ * and unavailable data. Never returns fabricated 300-1300 K bounds when unavailable.
  */
-export function getLegendDisplayState(temperatureRange) {
-  if (
+export function getLegendDisplayState(
+  temperatureRange,
+  { graphicsStatus = 'ok', loadedTimeS = null } = {},
+) {
+  const hasRange =
     temperatureRange != null &&
     typeof temperatureRange === 'object' &&
     isValidFiniteNumber(temperatureRange.min) &&
     isValidFiniteNumber(temperatureRange.max)
-  ) {
+
+  if (!hasRange) {
     return {
+      mode: 'unavailable',
+      available: false,
+      retained: false,
+      minText: null,
+      maxText: null,
+      badgeLabel: 'Unavailable',
+      label:
+        graphicsStatus !== 'ok'
+          ? 'Graphics unavailable — no cached range'
+          : 'Temperature range unavailable',
+    }
+  }
+
+  if (graphicsStatus !== 'ok') {
+    const timeSuffix = isValidFiniteNumber(loadedTimeS) ? ` (${loadedTimeS} s)` : ''
+    return {
+      mode: 'retained',
       available: true,
+      retained: true,
       minText: `Min: ${temperatureRange.min.toFixed(1)} K`,
       maxText: `Max: ${temperatureRange.max.toFixed(1)} K`,
+      badgeLabel: `Last valid${timeSuffix}`,
       label: null,
     }
   }
+
   return {
-    available: false,
-    minText: null,
-    maxText: null,
-    label: 'Temperature range unavailable',
+    mode: 'valid',
+    available: true,
+    retained: false,
+    minText: `Min: ${temperatureRange.min.toFixed(1)} K`,
+    maxText: `Max: ${temperatureRange.max.toFixed(1)} K`,
+    badgeLabel: null,
+    label: null,
   }
+}
+
+const UNIFORM_TICK_EPSILON = 1e-6
+
+function formatLegendTickValue(value, span) {
+  const roundedInt = Math.round(value)
+  if (Math.abs(value - roundedInt) < 1e-6) {
+    return `${roundedInt} K`
+  }
+  const decimals = span >= 100 ? 0 : span >= 1 ? 1 : 2
+  const formatted = Number(value.toFixed(decimals))
+  return `${Object.is(formatted, -0) ? 0 : formatted.toFixed(decimals)} K`
+}
+
+/**
+ * Compute evenly spaced legend ticks derived strictly from the active min/max bounds.
+ * Returns [] for invalid/unavailable bounds, a single midpoint tick for uniform fields,
+ * and `tickCount` ticks (default 5: min, 25%, 50%, 75%, max) otherwise.
+ */
+export function computeLegendTicks(min, max, tickCount = 5) {
+  if (!isValidFiniteNumber(min) || !isValidFiniteNumber(max) || min > max) {
+    return []
+  }
+
+  const span = max - min
+  if (span < UNIFORM_TICK_EPSILON) {
+    return [
+      {
+        value: min,
+        positionPct: 50,
+        role: 'mid',
+        label: `${min.toFixed(1)} K (uniform)`,
+        isUniform: true,
+      },
+    ]
+  }
+
+  const safeCount =
+    Number.isInteger(tickCount) && tickCount >= 2 ? tickCount : 5
+  const ticks = []
+  for (let i = 0; i < safeCount; i++) {
+    const frac = i / (safeCount - 1)
+    const value = min + span * frac
+    let role = 'quarter'
+    if (i === 0) role = 'start'
+    else if (i === safeCount - 1) role = 'end'
+    else if (safeCount % 2 === 1 && i === Math.floor(safeCount / 2)) role = 'mid'
+    ticks.push({
+      value,
+      positionPct: frac * 100,
+      role,
+      label: formatLegendTickValue(value, span),
+      isUniform: false,
+    })
+  }
+  return ticks
 }

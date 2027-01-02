@@ -1,17 +1,14 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import TemperatureChart from '../features/analytics/TemperatureChart'
 import ComparisonChart from '../features/analytics/ComparisonChart'
-import { buildComparisonDatasetsFromAudits } from '../features/analytics/comparisonData.js'
 import timeseriesAudit from '../../../docs/audits/timeseries_bounds_check.json'
-import week2ReferenceAudit from '../../../docs/audits/week2_reference_comparison.json'
 import {
   DEFAULT_CHART_CONFIG,
   SIMULATION_TIME_MAX_S,
   SIMULATION_TIME_MIN_S,
-  buildTimeSweepCoordinates,
   getLiveAnalyticsState,
+  isFixedPointSeries,
   mapPredictionToChartPoints,
-  validateSimulationTime,
 } from '../features/analytics/chartData.js'
 import {
   MOCK_TEMPERATURE_EMPTY,
@@ -19,24 +16,40 @@ import {
   MOCK_TEMPERATURE_PARTIAL_INVALID,
 } from '../features/analytics/mockTemperatureChartData.js'
 import ThreeViewport from '../features/viewer/ThreeViewport'
+import { createVisibilityPlaybackGuard } from '../features/viewer/renderScheduler.js'
 import TimePlaybackBar from '../features/playback/TimePlaybackBar'
 import { snapTimeToPlaybackStep } from '../features/playback/playbackState.js'
 import { createRequestSequencer } from '../features/playback/livePlaybackController.js'
 import { TURBO_GRADIENT } from '../features/viewer/colormap'
 import {
   TEMP_COLOR_SCALE_K,
+  computeLegendTicks,
   getLegendDisplayState,
 } from '../features/viewer/temperatureMapping.js'
 import {
+  DOMAIN_BOUNDS,
+  coordsApproximatelyEqual,
   findClosestPointOnMesh,
+  formatCoordSummary,
+  formatInputCoordDisplay,
+  formatLatencyMs,
   formatSurfaceDistanceMm,
+  formatTemperatureK,
+  getEffectivePredictionBounds,
+  parseStrictNumber,
+  resolveLabelForPointChange,
+  validateCoordinates,
 } from '../features/viewer/viewerHelpers.js'
 import {
   buildRunSavePayload,
   fetchHealth,
-  getApiBaseUrl,
+  fetchRunById,
+  fetchRuns,
+  fetchTimeSweep,
+  getBackendReadiness,
   getModelInfoVersions,
   requestPrediction,
+  saveSimulationRun,
 } from '../services/predictionApi.js'
 import './App.css'
 
@@ -50,27 +63,17 @@ const MOCK_DATASETS = {
   partial: MOCK_TEMPERATURE_PARTIAL_INVALID,
 }
 
-const API_URL = getApiBaseUrl()
+const HISTORY_LIMIT = 50
 const PLAYBACK_INTERVAL_MS = 1200
-
-const INPUT_BOUNDS = Object.freeze({
-  x: { min: -0.067045, max: 0.001, hint: '−0.067 to 0.001 m' },
-  y: { min: -0.000997, max: 0.038, hint: '−0.001 to 0.038 m' },
-  z: { min: 0, max: 0.02, hint: '0 to 0.020 m' },
-  t: { min: SIMULATION_TIME_MIN_S, max: SIMULATION_TIME_MAX_S, hint: '0 to 10 s' },
-})
-
-function roundCoord6(value) {
-  return Math.round(value * 1e6) / 1e6 || 0
-}
+const DEFAULT_AUTO_LABEL = 'Blade Centroid'
 
 const DEFAULT_CENTROID_COORD = Array.isArray(timeseriesAudit?.probe_xyz_m)
   ? {
-      x: roundCoord6(timeseriesAudit.probe_xyz_m[0]),
-      y: roundCoord6(timeseriesAudit.probe_xyz_m[1]),
-      z: roundCoord6(timeseriesAudit.probe_xyz_m[2]),
+      x: Number(timeseriesAudit.probe_xyz_m[0]),
+      y: Number(timeseriesAudit.probe_xyz_m[1]),
+      z: Number(timeseriesAudit.probe_xyz_m[2]),
     }
-  : { x: -0.034454, y: 0.016653, z: 0.009474 }
+  : { x: -0.04426195099949837, y: 0.018594497814774513, z: 0.010678460821509361 }
 
 const INITIAL_INPUT = {
   x: String(DEFAULT_CENTROID_COORD.x),
@@ -79,34 +82,40 @@ const INITIAL_INPUT = {
   t: '5',
 }
 
-function formatTemperatureK(value, decimals = 2) {
-  const num = Number(value)
-  if (!Number.isFinite(num)) return '—'
-  return `${num.toFixed(decimals)} K`
+function getConnectionClass(tone) {
+  if (tone === 'success') return 'online'
+  if (tone === 'error') return 'offline'
+  if (tone === 'warning') return 'warning'
+  return 'neutral'
 }
 
-function formatLatencyMs(value) {
-  const num = Number(value)
-  if (!Number.isFinite(num)) return '—'
-  return `${num.toFixed(1)} ms`
-}
-
-function formatCoordSummary(coord) {
-  if (!coord) return '—'
-  return `${coord.x}, ${coord.y}, ${coord.z}`
+function renderBreakablePath(pathStr) {
+  if (!pathStr || !pathStr.includes('/')) return pathStr
+  const parts = pathStr.split('/')
+  return parts.map((segment, index) => (
+    <span key={`${index}-${segment}`}>
+      {segment}
+      {index < parts.length - 1 && (
+        <>
+          /<wbr />
+        </>
+      )}
+    </span>
+  ))
 }
 
 export default function App() {
   const [input, setInput] = useState(INITIAL_INPUT)
-  const [label, setLabel] = useState('Blade Centroid')
+  const [label, setLabel] = useState(DEFAULT_AUTO_LABEL)
   const [health, setHealth] = useState(null)
+  const [healthChecking, setHealthChecking] = useState(true)
   const [prediction, setPrediction] = useState(null)
   const [activePointResult, setActivePointResult] = useState(null)
   const [sweepPrediction, setSweepPrediction] = useState(null)
   const [sweepCoords, setSweepCoords] = useState(null)
+  const [sweepNote, setSweepNote] = useState('')
   const [history, setHistory] = useState([])
   const [activeRunId, setActiveRunId] = useState(null)
-  const [historyLoadedOnce, setHistoryLoadedOnce] = useState(false)
   const [devStatus, setDevStatus] = useState('waiting')
   const [devDatasetKey, setDevDatasetKey] = useState('empty')
   const [viewerTemperatureRange, setViewerTemperatureRange] = useState(null)
@@ -115,57 +124,117 @@ export default function App() {
   const [isPlaying, setIsPlaying] = useState(false)
   const [playbackViewer, setPlaybackViewer] = useState({
     status: 'loading',
+    graphicsStatus: 'ok',
+    errorCategory: null,
     loadedTimeS: null,
     vertexCount: null,
+    uniqueVertexCount: null,
     errorMessage: '',
   })
-  const [lastInferenceMs, setLastInferenceMs] = useState(null)
+  const [focusedField, setFocusedField] = useState(null)
+  const [lastPointRequestMs, setLastPointRequestMs] = useState(null)
   const [comparisonKey, setComparisonKey] = useState('interior_centroid')
   const [loading, setLoading] = useState(false)
   const [sweepLoading, setSweepLoading] = useState(false)
   const [historyLoading, setHistoryLoading] = useState(false)
   const [error, setError] = useState('')
   const [sweepError, setSweepError] = useState('')
+  const [historyError, setHistoryError] = useState('')
   const [saveMessage, setSaveMessage] = useState('')
-  const [mappingKey, setMappingKey] = useState(0)
   const [meshPositions, setMeshPositions] = useState(null)
-  const [snapToSurface, setSnapToSurface] = useState(true)
+  const [snapToSurface, setSnapToSurface] = useState(false)
   const [snapNotice, setSnapNotice] = useState('')
   const [pickedPreviewPoint, setPickedPreviewPoint] = useState(null)
 
+  const healthSeqRef = useRef(createRequestSequencer())
+  const healthInFlightRef = useRef(false)
+  const healthAbortRef = useRef(null)
   const sweepSeqRef = useRef(createRequestSequencer())
+  const sweepAbortRef = useRef(null)
+  const historyListSeqRef = useRef(createRequestSequencer())
+  const historyListAbortRef = useRef(null)
+  const historyDetailSeqRef = useRef(createRequestSequencer())
+  const historyDetailAbortRef = useRef(null)
+  const predictAbortRef = useRef(null)
+  const predictInFlightRef = useRef(false)
+  const predictSeqRef = useRef(createRequestSequencer())
+  const labelRef = useRef(DEFAULT_AUTO_LABEL)
+  const labelMetaRef = useRef({ source: 'auto-centroid', coord: DEFAULT_CENTROID_COORD })
+  const displayedMeshTimeRef = useRef(null)
   const autoLoadedChartRef = useRef(false)
+  const hasUserInteractedRef = useRef(false)
+  const isPlayingRef = useRef(false)
+  const canPredictRef = useRef(false)
+  const visibilityGuardRef = useRef(createVisibilityPlaybackGuard())
 
-  const comparisonDatasets = useMemo(
-    () =>
-      buildComparisonDatasetsFromAudits({
-        timeseriesAudit,
-        week2Audit: week2ReferenceAudit,
-      }),
-    [],
+  const readiness = useMemo(
+    () => getBackendReadiness(health, { checking: healthChecking }),
+    [health, healthChecking],
   )
 
+  useEffect(() => {
+    isPlayingRef.current = isPlaying
+  }, [isPlaying])
+
+  useEffect(() => {
+    canPredictRef.current = readiness.canPredict
+  }, [readiness.canPredict])
+
+  useEffect(() => {
+    displayedMeshTimeRef.current = playbackViewer.loadedTimeS
+  }, [playbackViewer.loadedTimeS])
+
+  const modelInfoVersions = getModelInfoVersions(health, prediction)
+  const effectiveBounds = useMemo(
+    () => getEffectivePredictionBounds(modelInfoVersions.modelVersion),
+    [modelInfoVersions.modelVersion],
+  )
+
+  const draftCoordsParsed = useMemo(() => {
+    const x = parseStrictNumber(input.x)
+    const y = parseStrictNumber(input.y)
+    const z = parseStrictNumber(input.z)
+    if (x === null || y === null || z === null) return null
+    return { x, y, z }
+  }, [input.x, input.y, input.z])
+
   const inputSurfaceCheck = useMemo(() => {
-    if (!meshPositions) return null
-    const x = Number(input.x)
-    const y = Number(input.y)
-    const z = Number(input.z)
-    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) {
-      return null
-    }
-    return findClosestPointOnMesh({ x, y, z }, meshPositions)
-  }, [meshPositions, input.x, input.y, input.z])
+    if (!meshPositions || !draftCoordsParsed) return null
+    return findClosestPointOnMesh(draftCoordsParsed, meshPositions)
+  }, [meshPositions, draftCoordsParsed])
 
   const resultSurfaceCheck = useMemo(() => {
     if (!meshPositions || !activePointResult?.coordinates) return null
     return findClosestPointOnMesh(activePointResult.coordinates, meshPositions)
   }, [meshPositions, activePointResult])
 
-  const legendState = getLegendDisplayState(viewerTemperatureRange)
-  const modelInfoVersions = getModelInfoVersions(health, prediction)
+  const resultMatchesDraft = useMemo(() => {
+    if (!activePointResult?.coordinates) return true
+    const draftT = parseStrictNumber(input.t)
+    if (!draftCoordsParsed || draftT === null) return false
+    return coordsApproximatelyEqual(
+      { ...draftCoordsParsed, t: draftT },
+      activePointResult.coordinates,
+      { includeTime: true, epsilon: 1e-9 },
+    )
+  }, [activePointResult, draftCoordsParsed, input.t])
+
+  const graphicsStatus = playbackViewer.graphicsStatus || 'ok'
+  const legendState = getLegendDisplayState(viewerTemperatureRange, {
+    graphicsStatus,
+    loadedTimeS: playbackViewer.loadedTimeS,
+  })
+  const legendTicks = useMemo(() => {
+    if (!legendState.available) return []
+    const min =
+      colorScaleMode === 'auto' ? viewerTemperatureRange.min : TEMP_COLOR_SCALE_K.min
+    const max =
+      colorScaleMode === 'auto' ? viewerTemperatureRange.max : TEMP_COLOR_SCALE_K.max
+    return computeLegendTicks(min, max, 5)
+  }, [legendState.available, colorScaleMode, viewerTemperatureRange])
   const liveAnalytics = getLiveAnalyticsState({
-    loading: loading || sweepLoading,
-    error: sweepError || error,
+    loading: sweepLoading,
+    error: sweepError,
     prediction: sweepPrediction,
   })
   const useDevMock = import.meta.env.DEV && devDatasetKey !== 'empty'
@@ -181,30 +250,57 @@ export default function App() {
     : liveSweepChartPoints
 
   const checkBackend = useCallback(async () => {
+    if (healthInFlightRef.current) return
+    healthInFlightRef.current = true
+    const requestId = healthSeqRef.current.next()
+    const controller = new AbortController()
+    healthAbortRef.current = controller
+
     try {
-      const nextHealth = await fetchHealth()
+      const nextHealth = await fetchHealth({ signal: controller.signal })
+      if (!healthSeqRef.current.isCurrent(requestId)) return
       setHealth((prev) =>
         JSON.stringify(prev) === JSON.stringify(nextHealth) ? prev : nextHealth,
       )
-    } catch {
+    } catch (err) {
+      if (err?.name === 'AbortError') return
+      if (!healthSeqRef.current.isCurrent(requestId)) return
       setHealth((prev) => (prev === null ? prev : null))
+    } finally {
+      if (healthSeqRef.current.isCurrent(requestId)) {
+        healthInFlightRef.current = false
+        healthAbortRef.current = null
+        setHealthChecking(false)
+      }
     }
   }, [])
 
   const loadHistory = useCallback(async () => {
+    const requestId = historyListSeqRef.current.next()
+    if (historyListAbortRef.current) {
+      historyListAbortRef.current.abort()
+    }
+    const controller = new AbortController()
+    historyListAbortRef.current = controller
+
     setHistoryLoading(true)
+    setHistoryError('')
     try {
-      const response = await fetch(`${API_URL}/api/v1/runs?limit=50`)
-      const data = await response.json()
-      if (!response.ok) {
-        throw new Error(data.error?.message || 'Could not load run history.')
-      }
-      setHistory(Array.isArray(data.runs) ? data.runs : [])
+      const runs = await fetchRuns({
+        limit: HISTORY_LIMIT,
+        signal: controller.signal,
+      })
+      if (!historyListSeqRef.current.isCurrent(requestId)) return
+      setHistory(runs)
     } catch (err) {
-      setSaveMessage(err.message || 'Could not load run history.')
+      if (err?.name === 'AbortError') return
+      if (!historyListSeqRef.current.isCurrent(requestId)) return
+      setHistoryError(err.message || 'Could not load run history.')
     } finally {
-      setHistoryLoading(false)
-      setHistoryLoadedOnce(true)
+      if (historyListSeqRef.current.isCurrent(requestId)) {
+        historyListAbortRef.current = null
+        setHistoryLoading(false)
+      }
     }
   }, [])
 
@@ -212,7 +308,19 @@ export default function App() {
     checkBackend()
     loadHistory()
     const interval = setInterval(checkBackend, 10000)
-    return () => clearInterval(interval)
+    return () => {
+      clearInterval(interval)
+      healthSeqRef.current.next()
+      historyListSeqRef.current.next()
+      historyDetailSeqRef.current.next()
+      predictSeqRef.current.next()
+      sweepSeqRef.current.next()
+      healthAbortRef.current?.abort()
+      historyListAbortRef.current?.abort()
+      historyDetailAbortRef.current?.abort()
+      sweepAbortRef.current?.abort()
+      predictAbortRef.current?.abort()
+    }
   }, [checkBackend, loadHistory])
 
   useEffect(() => {
@@ -221,74 +329,132 @@ export default function App() {
     return () => clearTimeout(timer)
   }, [saveMessage])
 
-  // Auto-pause playback on backend/viewer error
+  // Auto-pause playback on viewer error or loss of real model readiness
   useEffect(() => {
-    if (isPlaying && playbackViewer.status === 'error') {
+    if (isPlaying && (playbackViewer.status === 'error' || !readiness.canPredict)) {
       setIsPlaying(false)
     }
-  }, [isPlaying, playbackViewer.status])
+  }, [isPlaying, playbackViewer.status, readiness.canPredict])
+
+  // Pause continuous playback when tab is hidden; resume only if visibility caused the pause
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.hidden) {
+        const res = visibilityGuardRef.current.onHidden(isPlayingRef.current)
+        if (res.action === 'pause') setIsPlaying(false)
+      } else {
+        const res = visibilityGuardRef.current.onVisible(canPredictRef.current)
+        if (res.action === 'resume') setIsPlaying(true)
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility)
+      visibilityGuardRef.current.reset()
+    }
+  }, [])
 
   // Step 0 -> 10 s smoothly while playing without piling up concurrent requests
   useEffect(() => {
-    if (!isPlaying || playbackViewer.status === 'loading') return undefined
+    if (!isPlaying || playbackViewer.status === 'loading' || !readiness.canPredict || document.hidden) {
+      return undefined
+    }
     const timer = setTimeout(() => {
-      setPlaybackTime((prev) => (prev >= SIMULATION_TIME_MAX_S ? SIMULATION_TIME_MIN_S : prev + 1))
+      setPlaybackTime((prev) =>
+        prev >= SIMULATION_TIME_MAX_S ? SIMULATION_TIME_MIN_S : prev + 1,
+      )
     }, PLAYBACK_INTERVAL_MS)
     return () => clearTimeout(timer)
-  }, [isPlaying, playbackViewer.status, playbackTime])
+  }, [isPlaying, playbackViewer.status, playbackTime, readiness.canPredict])
 
-  const fetchTimeSweepForPoint = useCallback(async ({ x, y, z }) => {
-    const requestId = sweepSeqRef.current.next()
-    setSweepLoading(true)
-    setSweepError('')
-    setSweepCoords({ x, y, z })
-    const startedAt = performance.now()
-    try {
-      const sweepCoordinates = buildTimeSweepCoordinates({ x, y, z })
-      const sweepData = await requestPrediction({
-        coordinates: sweepCoordinates,
-        allowMock: false,
-      })
-      if (!sweepSeqRef.current.isCurrent(requestId)) return
-      setLastInferenceMs(performance.now() - startedAt)
-      setSweepPrediction(sweepData)
-    } catch (sweepErr) {
-      if (!sweepSeqRef.current.isCurrent(requestId)) return
-      setSweepPrediction(null)
-      setSweepError(sweepErr.message || 'Could not load 0–10 s temperature curve.')
-    } finally {
-      if (sweepSeqRef.current.isCurrent(requestId)) {
-        setSweepLoading(false)
-      }
+  const cancelActiveSweep = useCallback(() => {
+    sweepSeqRef.current.next()
+    if (sweepAbortRef.current) {
+      sweepAbortRef.current.abort()
+      sweepAbortRef.current = null
     }
+    setSweepLoading(false)
   }, [])
 
-  // Auto-populate Temperature Profile on initial load with latest saved run or blade centroid
+  const fetchTimeSweepForPoint = useCallback(
+    async ({ x, y, z }, { note = '' } = {}) => {
+      const boundCheck = validateCoordinates({ x, y, z, t: 0 }, effectiveBounds)
+      if (!boundCheck.valid) {
+        cancelActiveSweep()
+        setSweepPrediction(null)
+        setSweepCoords({ x, y, z })
+        setSweepNote('')
+        setSweepError(boundCheck.error)
+        return
+      }
+
+      if (!readiness.canPredict) {
+        cancelActiveSweep()
+        setSweepPrediction(null)
+        setSweepCoords({ x, y, z })
+        setSweepNote('')
+        setSweepError(readiness.detail || 'Real PINN model is not ready.')
+        return
+      }
+
+      const requestId = sweepSeqRef.current.next()
+      if (sweepAbortRef.current) {
+        sweepAbortRef.current.abort()
+      }
+      const controller = new AbortController()
+      sweepAbortRef.current = controller
+
+      setSweepLoading(true)
+      setSweepError('')
+      setSweepNote(note)
+      setSweepCoords({ x, y, z })
+
+      try {
+        const sweepData = await fetchTimeSweep({
+          x,
+          y,
+          z,
+          allowMock: false,
+          signal: controller.signal,
+        })
+        if (!sweepSeqRef.current.isCurrent(requestId)) return
+        setSweepPrediction(sweepData)
+      } catch (sweepErr) {
+        if (sweepErr?.name === 'AbortError') return
+        if (!sweepSeqRef.current.isCurrent(requestId)) return
+        setSweepPrediction(null)
+        setSweepError(sweepErr.message || 'Could not load 0–10 s temperature curve.')
+      } finally {
+        if (sweepSeqRef.current.isCurrent(requestId)) {
+          sweepAbortRef.current = null
+          setSweepLoading(false)
+        }
+      }
+    },
+    [cancelActiveSweep, effectiveBounds, readiness.canPredict, readiness.detail],
+  )
+
+  // Always initialize Temperature Profile with the default Blade Centroid (never history[0])
   useEffect(() => {
-    if (autoLoadedChartRef.current || !health || !historyLoadedOnce) return
+    if (
+      autoLoadedChartRef.current ||
+      hasUserInteractedRef.current ||
+      !readiness.canPredict
+    ) {
+      return
+    }
     autoLoadedChartRef.current = true
-
-    const latestCoord = history[0]?.coordinates?.[0]
-    const target =
-      latestCoord &&
-      Number.isFinite(Number(latestCoord.x)) &&
-      Number.isFinite(Number(latestCoord.y)) &&
-      Number.isFinite(Number(latestCoord.z))
-        ? {
-            x: Number(latestCoord.x),
-            y: Number(latestCoord.y),
-            z: Number(latestCoord.z),
-          }
-        : DEFAULT_CENTROID_COORD
-
-    fetchTimeSweepForPoint(target)
-  }, [health, historyLoadedOnce, history, fetchTimeSweepForPoint])
+    fetchTimeSweepForPoint(DEFAULT_CENTROID_COORD)
+  }, [readiness.canPredict, fetchTimeSweepForPoint])
 
   const handleTogglePlay = useCallback(() => {
+    visibilityGuardRef.current.reset()
+    if (!readiness.canPredict && !isPlaying) return
     setIsPlaying((prev) => !prev)
-  }, [])
+  }, [readiness.canPredict, isPlaying])
 
   const handleManualTimeChange = useCallback((nextTime) => {
+    visibilityGuardRef.current.reset()
     setIsPlaying(false)
     setPlaybackTime(nextTime)
   }, [])
@@ -296,42 +462,116 @@ export default function App() {
   const handleSelectBladePoint = useCallback(
     (point) => {
       if (!point) return
-      const next = {
-        x: roundCoord6(point.x),
-        y: roundCoord6(point.y),
-        z: roundCoord6(point.z),
-      }
-      setInput((previous) => ({
-        ...previous,
+      hasUserInteractedRef.current = true
+      historyDetailSeqRef.current.next()
+      historyDetailAbortRef.current?.abort()
+      predictSeqRef.current.next()
+      setIsPlaying(false)
+      setError('')
+      setSaveMessage('')
+      setActiveRunId(null)
+      setActivePointResult(null)
+      setPrediction(null)
+
+      const next = { x: point.x, y: point.y, z: point.z }
+      const pickedTimeS =
+        typeof displayedMeshTimeRef.current === 'number' &&
+        Number.isFinite(displayedMeshTimeRef.current)
+          ? displayedMeshTimeRef.current
+          : playbackTime
+      setInput({
         x: String(next.x),
         y: String(next.y),
         z: String(next.z),
-      }))
+        t: String(pickedTimeS),
+      })
+      const resolvedLabel = resolveLabelForPointChange(
+        labelRef.current,
+        labelMetaRef.current,
+        next,
+      )
+      labelRef.current = resolvedLabel.label
+      labelMetaRef.current = resolvedLabel.meta
+      setLabel(resolvedLabel.label)
       setPickedPreviewPoint(next)
-      setSnapNotice(`Picked (${next.x}, ${next.y}, ${next.z}) m`)
-      fetchTimeSweepForPoint(next)
+      setSnapNotice(`Selected (${formatCoordSummary(next, 6)}) m`)
+
+      const boundCheck = validateCoordinates(
+        { x: next.x, y: next.y, z: next.z, t: pickedTimeS },
+        effectiveBounds,
+      )
+      if (!boundCheck.valid) {
+        cancelActiveSweep()
+        setSweepPrediction(null)
+        setSweepCoords(next)
+        setSweepNote('')
+        setError(boundCheck.error)
+        setSweepError(boundCheck.error)
+        return
+      }
+
+      if (readiness.canPredict) {
+        fetchTimeSweepForPoint(next)
+      } else {
+        cancelActiveSweep()
+        setSweepPrediction(null)
+        setSweepCoords(next)
+        setSweepNote('')
+        setSweepError(readiness.detail)
+      }
     },
-    [fetchTimeSweepForPoint],
+    [
+      cancelActiveSweep,
+      effectiveBounds,
+      fetchTimeSweepForPoint,
+      playbackTime,
+      readiness.canPredict,
+      readiness.detail,
+    ],
   )
+
+  function handleLabelChange(event) {
+    labelRef.current = event.target.value
+    labelMetaRef.current = { source: 'user', coord: null }
+    setLabel(event.target.value)
+  }
 
   function updateInput(event) {
     const fieldName = event.target.name
+    const nextValue = event.target.value
+    const nextInput = { ...input, [fieldName]: nextValue }
     setSnapNotice('')
+    setError('')
     if (fieldName === 'x' || fieldName === 'y' || fieldName === 'z') {
+      hasUserInteractedRef.current = true
       setPickedPreviewPoint(null)
+      const nx = parseStrictNumber(nextInput.x)
+      const ny = parseStrictNumber(nextInput.y)
+      const nz = parseStrictNumber(nextInput.z)
+      const nextCoord = nx !== null && ny !== null && nz !== null ? { x: nx, y: ny, z: nz } : null
+      const resolvedLabel = resolveLabelForPointChange(
+        labelRef.current,
+        labelMetaRef.current,
+        nextCoord,
+      )
+      labelRef.current = resolvedLabel.label
+      labelMetaRef.current = resolvedLabel.meta
+      setLabel(resolvedLabel.label)
     }
-    setInput((previous) => ({
-      ...previous,
-      [fieldName]: event.target.value,
-    }))
+    setInput(nextInput)
   }
 
   function handleSnapInputToSurface() {
+    if (!meshPositions) {
+      setError('Blade mesh geometry is unavailable for surface snapping.')
+      return
+    }
     if (!inputSurfaceCheck || inputSurfaceCheck.isOnSurface) return
+    hasUserInteractedRef.current = true
     const snapped = {
-      x: roundCoord6(inputSurfaceCheck.point.x),
-      y: roundCoord6(inputSurfaceCheck.point.y),
-      z: roundCoord6(inputSurfaceCheck.point.z),
+      x: inputSurfaceCheck.point.x,
+      y: inputSurfaceCheck.point.y,
+      z: inputSurfaceCheck.point.z,
     }
     setInput((previous) => ({
       ...previous,
@@ -339,6 +579,14 @@ export default function App() {
       y: String(snapped.y),
       z: String(snapped.z),
     }))
+    const resolvedLabel = resolveLabelForPointChange(
+      labelRef.current,
+      labelMetaRef.current,
+      snapped,
+    )
+    labelRef.current = resolvedLabel.label
+    labelMetaRef.current = resolvedLabel.meta
+    setLabel(resolvedLabel.label)
     setPickedPreviewPoint(snapped)
     setSnapNotice(
       `Snapped ${formatSurfaceDistanceMm(inputSurfaceCheck.distanceMm)} to blade surface`,
@@ -346,12 +594,30 @@ export default function App() {
   }
 
   async function executePrediction(targetCoordinates, targetLabel, snappedNote = '') {
-    sweepSeqRef.current.next()
+    if (predictInFlightRef.current) return
+    if (!readiness.canPredict) {
+      setError(readiness.detail || 'Real PINN model is not ready for predictions.')
+      return
+    }
+
+    hasUserInteractedRef.current = true
+    predictInFlightRef.current = true
+    const predictRequestId = predictSeqRef.current.next()
+    historyDetailSeqRef.current.next()
+    historyDetailAbortRef.current?.abort()
+    cancelActiveSweep()
+
+    if (predictAbortRef.current) {
+      predictAbortRef.current.abort()
+    }
+    const controller = new AbortController()
+    predictAbortRef.current = controller
+
     setIsPlaying(false)
     setLoading(true)
-    setSweepLoading(false)
     setError('')
     setSweepError('')
+    setSweepNote('')
     setSaveMessage('')
     setSnapNotice(snappedNote)
     setPrediction(null)
@@ -360,28 +626,34 @@ export default function App() {
     setActiveRunId(null)
     setPickedPreviewPoint(null)
 
+    const effectiveLabel = (targetLabel || '').trim() || 'AeroTwin Simulation'
     const startedAt = performance.now()
     try {
       const singleData = await requestPrediction({
         coordinates: [targetCoordinates],
         allowMock: false,
+        signal: controller.signal,
       })
 
       if (!singleData.predictions.length) {
         throw new Error('The backend returned no predictions.')
       }
 
+      if (!predictSeqRef.current.isCurrent(predictRequestId)) return
+
       const duration = performance.now() - startedAt
-      setLastInferenceMs(duration)
+      setLastPointRequestMs(duration)
       setPrediction(singleData)
       setActivePointResult({
         runId: null,
-        label: (targetLabel || '').trim() || 'AeroTwin Simulation',
+        label: effectiveLabel,
         coordinates: targetCoordinates,
         temperatureK: singleData.predictions[0].temperature_k,
         durationMs: duration,
+        modelVersion: singleData.model?.version ?? modelInfoVersions.modelVersion,
+        isHistorical: false,
+        pointCount: 1,
       })
-      setMappingKey((previous) => previous + 1)
 
       const syncedTime = snapTimeToPlaybackStep(targetCoordinates.t)
       if (syncedTime !== playbackTime) {
@@ -395,7 +667,7 @@ export default function App() {
       })
 
       const runPayload = buildRunSavePayload({
-        label: targetLabel,
+        label: effectiveLabel,
         coordinates: targetCoordinates,
         prediction: singleData,
         health,
@@ -403,34 +675,36 @@ export default function App() {
       })
 
       try {
-        const saveResponse = await fetch(`${API_URL}/api/v1/runs`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(runPayload),
-        })
-        const saveData = await saveResponse.json()
-        if (!saveResponse.ok) {
-          throw new Error(saveData.error?.message || 'Could not save run.')
+        const savedRun = await saveSimulationRun(runPayload)
+        if (!predictSeqRef.current.isCurrent(predictRequestId)) {
+          await loadHistory()
+          return
         }
-        const savedId = saveData.run?.id ?? null
+        const savedId = savedRun.id ?? null
         setActiveRunId(savedId)
         setActivePointResult((prev) =>
           prev
             ? {
                 ...prev,
                 runId: savedId,
-                durationMs: saveData.run?.duration_ms ?? prev.durationMs,
+                durationMs:
+                  parseStrictNumber(savedRun.duration_ms) ?? prev.durationMs,
               }
             : prev,
         )
         setSaveMessage(`Simulation saved · Run #${savedId ?? 'Saved'}`)
         await loadHistory()
       } catch (saveError) {
+        if (!predictSeqRef.current.isCurrent(predictRequestId)) return
         setSaveMessage(`Prediction succeeded, but saving failed: ${saveError.message}`)
       }
     } catch (err) {
-      setError(err.message || 'Could not connect to the AeroTwin backend.')
+      if (err?.name === 'AbortError') return
+      if (!predictSeqRef.current.isCurrent(predictRequestId)) return
+      setError(err.message || 'Could not complete prediction.')
     } finally {
+      predictInFlightRef.current = false
+      predictAbortRef.current = null
       setLoading(false)
       checkBackend()
     }
@@ -438,62 +712,77 @@ export default function App() {
 
   async function runPrediction(event) {
     event.preventDefault()
+    if (predictInFlightRef.current || loading) return
 
-    const rawCoordinates = {
-      x: Number(input.x),
-      y: Number(input.y),
-      z: Number(input.z),
-      t: Number(input.t),
-    }
-
-    if (Object.values(rawCoordinates).some((value) => !Number.isFinite(value))) {
-      setError('Enter valid numeric values for every coordinate.')
+    const validated = validateCoordinates(input, effectiveBounds)
+    if (!validated.valid) {
+      setError(validated.error)
       return
     }
 
-    const timeCheck = validateSimulationTime(rawCoordinates.t)
-    if (!timeCheck.valid) {
-      setError(timeCheck.error)
+    if (snapToSurface && !meshPositions) {
+      setError('Blade mesh geometry is unavailable for surface snapping.')
       return
     }
 
-    let targetCoordinates = rawCoordinates
+    let targetCoordinates = validated.coordinates
     let snappedNote = ''
+    let nextLabel = labelRef.current
 
     if (snapToSurface && meshPositions) {
-      const check = findClosestPointOnMesh(rawCoordinates, meshPositions)
+      const check = findClosestPointOnMesh(validated.coordinates, meshPositions)
       if (check && !check.isOnSurface) {
-        targetCoordinates = {
-          x: roundCoord6(check.point.x),
-          y: roundCoord6(check.point.y),
-          z: roundCoord6(check.point.z),
-          t: rawCoordinates.t,
+        const snappedCandidate = {
+          x: check.point.x,
+          y: check.point.y,
+          z: check.point.z,
+          t: validated.coordinates.t,
         }
         setInput({
-          x: String(targetCoordinates.x),
-          y: String(targetCoordinates.y),
-          z: String(targetCoordinates.z),
-          t: String(targetCoordinates.t),
+          x: String(snappedCandidate.x),
+          y: String(snappedCandidate.y),
+          z: String(snappedCandidate.z),
+          t: String(snappedCandidate.t),
         })
+        const resolvedLabel = resolveLabelForPointChange(
+          labelRef.current,
+          labelMetaRef.current,
+          snappedCandidate,
+        )
+        labelRef.current = resolvedLabel.label
+        labelMetaRef.current = resolvedLabel.meta
+        nextLabel = resolvedLabel.label
+        setLabel(resolvedLabel.label)
+
+        const postSnapValidation = validateCoordinates(snappedCandidate, effectiveBounds)
+        if (!postSnapValidation.valid) {
+          setError(postSnapValidation.error)
+          return
+        }
+        targetCoordinates = postSnapValidation.coordinates
         snappedNote = `Snapped ${formatSurfaceDistanceMm(check.distanceMm)} to blade surface`
       }
     }
 
-    await executePrediction(targetCoordinates, label, snappedNote)
+    await executePrediction(targetCoordinates, nextLabel, snappedNote)
   }
 
   async function handleSnapAndRerunResult() {
+    if (!meshPositions) {
+      setError('Blade mesh geometry is unavailable for surface snapping.')
+      return
+    }
     if (!resultSurfaceCheck || resultSurfaceCheck.isOnSurface || !activePointResult?.coordinates) {
       return
     }
-    if (!health) {
-      setError('Connect the backend before re-running on the blade surface.')
+    if (!readiness.canPredict) {
+      setError(readiness.detail || 'Real PINN model is not ready for predictions.')
       return
     }
     const nextCoords = {
-      x: roundCoord6(resultSurfaceCheck.point.x),
-      y: roundCoord6(resultSurfaceCheck.point.y),
-      z: roundCoord6(resultSurfaceCheck.point.z),
+      x: resultSurfaceCheck.point.x,
+      y: resultSurfaceCheck.point.y,
+      z: resultSurfaceCheck.point.z,
       t: Number(activePointResult.coordinates.t),
     }
     setInput({
@@ -502,238 +791,467 @@ export default function App() {
       z: String(nextCoords.z),
       t: String(nextCoords.t),
     })
+    const resolvedLabel = resolveLabelForPointChange(
+      labelRef.current,
+      labelMetaRef.current,
+      nextCoords,
+    )
+    labelRef.current = resolvedLabel.label
+    labelMetaRef.current = resolvedLabel.meta
+    setLabel(resolvedLabel.label)
+
+    const validated = validateCoordinates(nextCoords, effectiveBounds)
+    if (!validated.valid) {
+      setError(validated.error)
+      return
+    }
     const note = `Snapped ${formatSurfaceDistanceMm(resultSurfaceCheck.distanceMm)} to blade surface`
-    await executePrediction(nextCoords, activePointResult.label || label, note)
+    await executePrediction(validated.coordinates, resolvedLabel.label, note)
   }
 
   async function openRun(runId) {
+    hasUserInteractedRef.current = true
+    predictSeqRef.current.next()
+    const requestId = historyDetailSeqRef.current.next()
+    if (historyDetailAbortRef.current) {
+      historyDetailAbortRef.current.abort()
+    }
+    const controller = new AbortController()
+    historyDetailAbortRef.current = controller
+
+    cancelActiveSweep()
     setError('')
     setSweepError('')
+    setSweepNote('')
+    setHistoryError('')
     setSaveMessage('')
     setSnapNotice('')
     setPickedPreviewPoint(null)
     setIsPlaying(false)
 
     try {
-      const response = await fetch(`${API_URL}/api/v1/runs/${runId}`)
-      const data = await response.json()
-      if (!response.ok) {
-        throw new Error(data.error?.message || 'Could not retrieve saved run.')
-      }
+      const run = await fetchRunById(runId, { signal: controller.signal })
+      if (!historyDetailSeqRef.current.isCurrent(requestId)) return
 
-      const run = data.run
-      const firstCoord = run.coordinates?.[0]
-      const firstPred = run.predictions?.[0]
+      const coordsList = Array.isArray(run.coordinates) ? run.coordinates : []
+      const predsList = Array.isArray(run.predictions) ? run.predictions : []
+      const firstCoord = coordsList[0] ?? null
+      const firstPred = predsList[0] ?? null
+      const savedModelVersion =
+        typeof run.model?.version === 'string' && run.model.version.trim()
+          ? run.model.version.trim()
+          : null
 
+      setPrediction(null)
       setActiveRunId(run.id)
+      const restoredLabel = run.label || `Run ${run.id}`
+      const restoredSpatial =
+        firstCoord &&
+        parseStrictNumber(firstCoord.x) !== null &&
+        parseStrictNumber(firstCoord.y) !== null &&
+        parseStrictNumber(firstCoord.z) !== null
+          ? {
+              x: parseStrictNumber(firstCoord.x),
+              y: parseStrictNumber(firstCoord.y),
+              z: parseStrictNumber(firstCoord.z),
+            }
+          : null
+      labelRef.current = restoredLabel
+      labelMetaRef.current = { source: 'restored', coord: restoredSpatial }
+      setLabel(restoredLabel)
+
       setActivePointResult({
         runId: run.id,
-        label: run.label || `Run ${run.id}`,
-        coordinates: firstCoord || null,
-        temperatureK: firstPred?.temperature_k ?? null,
-        durationMs: run.duration_ms ?? null,
+        label: restoredLabel,
+        coordinates: firstCoord,
+        temperatureK: parseStrictNumber(firstPred?.temperature_k),
+        durationMs: parseStrictNumber(run.duration_ms),
+        modelVersion: savedModelVersion,
+        isHistorical: true,
+        pointCount: Math.max(coordsList.length, predsList.length),
       })
 
       if (firstCoord) {
+        const validated = validateCoordinates(firstCoord, DOMAIN_BOUNDS)
         setInput({
-          x: String(firstCoord.x),
-          y: String(firstCoord.y),
-          z: String(firstCoord.z),
-          t: String(firstCoord.t),
+          x: firstCoord.x != null ? String(firstCoord.x) : '',
+          y: firstCoord.y != null ? String(firstCoord.y) : '',
+          z: firstCoord.z != null ? String(firstCoord.z) : '',
+          t: firstCoord.t != null ? String(firstCoord.t) : '',
         })
-        const syncedTime = snapTimeToPlaybackStep(firstCoord.t)
-        if (syncedTime !== playbackTime) {
-          setPlaybackTime(syncedTime)
+        if (validated.valid) {
+          const syncedTime = snapTimeToPlaybackStep(validated.coordinates.t)
+          if (syncedTime !== playbackTime) {
+            setPlaybackTime(syncedTime)
+          }
         }
       }
 
-      if (Array.isArray(run.predictions) && run.predictions.length > 1) {
-        sweepSeqRef.current.next()
-        setSweepLoading(false)
-        setSweepCoords(firstCoord || null)
-        setSweepPrediction({
-          predictions: run.predictions,
-          isMock: false,
-          model: run.model ?? null,
-        })
-      } else if (
-        firstCoord &&
-        Number.isFinite(Number(firstCoord.x)) &&
-        Number.isFinite(Number(firstCoord.y)) &&
-        Number.isFinite(Number(firstCoord.z))
-      ) {
-        await fetchTimeSweepForPoint({
-          x: Number(firstCoord.x),
-          y: Number(firstCoord.y),
-          z: Number(firstCoord.z),
-        })
+      if (predsList.length > 1) {
+        if (isFixedPointSeries(predsList)) {
+          setSweepCoords(firstCoord)
+          setSweepNote(
+            savedModelVersion
+              ? `Saved multi-time run (${predsList.length} pts · model ${savedModelVersion})`
+              : `Saved multi-time run (${predsList.length} pts)`,
+          )
+          setSweepPrediction({
+            predictions: predsList,
+            isMock: false,
+            model: run.model ?? null,
+          })
+        } else {
+          setSweepCoords(null)
+          setSweepPrediction(null)
+          setSweepNote(
+            `Saved run contains ${predsList.length} points across multiple locations — fixed-point profile unavailable.`,
+          )
+        }
+      } else if (firstCoord) {
+        const domainCheck = validateCoordinates(firstCoord, DOMAIN_BOUNDS)
+        const activeCheck = validateCoordinates(firstCoord, effectiveBounds)
+        if (activeCheck.valid && readiness.canPredict) {
+          const liveVer = modelInfoVersions.modelVersion
+          const versionNote =
+            savedModelVersion && liveVer && savedModelVersion !== liveVer
+              ? `Live profile (${liveVer}) differs from saved run model (${savedModelVersion}).`
+              : savedModelVersion
+                ? `Live profile (${liveVer || savedModelVersion}).`
+                : 'Live profile (saved run did not record model version).'
+          await fetchTimeSweepForPoint(
+            {
+              x: activeCheck.coordinates.x,
+              y: activeCheck.coordinates.y,
+              z: activeCheck.coordinates.z,
+            },
+            { note: versionNote },
+          )
+        } else {
+          setSweepCoords(firstCoord)
+          setSweepPrediction(null)
+          setSweepNote(
+            !activeCheck.valid && domainCheck.valid
+              ? 'Saved coordinates lie outside the active model bounds; live profile skipped.'
+              : activeCheck.valid
+                ? 'Connect ready real model to load a live profile for this saved point.'
+                : activeCheck.error,
+          )
+        }
       } else {
-        sweepSeqRef.current.next()
-        setSweepLoading(false)
+        setSweepCoords(null)
         setSweepPrediction(null)
       }
     } catch (err) {
-      setError(err.message || 'Could not retrieve saved run.')
+      if (err?.name === 'AbortError') return
+      if (!historyDetailSeqRef.current.isCurrent(requestId)) return
+      setHistoryError(err.message || 'Could not retrieve saved run.')
+    } finally {
+      if (historyDetailSeqRef.current.isCurrent(requestId)) {
+        historyDetailAbortRef.current = null
+      }
     }
   }
 
   const model = health?.model
+  const inferenceModeLabel = (() => {
+    if (healthChecking && !health) return 'Checking…'
+    if (!health) return 'Backend offline'
+    if (model?.mode === 'mock') return 'Mock (rejected)'
+    if (model?.state === 'failed') return 'Failed to load'
+    if (model?.state === 'loading') return 'Loading'
+    if (model?.mode === 'real' && model?.state === 'ready') return 'Real PINN'
+    if (model?.mode === 'real') return `Real PINN (${model.state || 'standby'})`
+    return 'Not loaded'
+  })()
+
+  const draftTimeParsed = parseStrictNumber(input.t)
+  const timeDiffersFromPlayback =
+    draftTimeParsed !== null && Math.abs(draftTimeParsed - playbackTime) > 1e-9
+  const displayedMeshTimeLabel =
+    typeof playbackViewer.loadedTimeS === 'number' &&
+    Number.isFinite(playbackViewer.loadedTimeS)
+      ? `${playbackViewer.loadedTimeS} s`
+      : 'unavailable'
+
+  const canSnapDraft = Boolean(inputSurfaceCheck && !inputSurfaceCheck.isOnSurface)
+  const showFormSurfaceDistance = Boolean(
+    canSnapDraft && (!activePointResult || !resultMatchesDraft),
+  )
+  const resultDistanceLabel = resultMatchesDraft
+    ? 'Distance from blade surface'
+    : 'Result distance from blade surface'
+
   const chartCoords = sweepCoords || activePointResult?.coordinates
-  const chartSubtitle = chartCoords
-    ? `(${chartCoords.x}, ${chartCoords.y}, ${chartCoords.z}) m · 0–10 s`
-    : '0–10 s'
+  const chartSubtitleParts = []
+  if (chartCoords) {
+    chartSubtitleParts.push(`(${formatCoordSummary(chartCoords, 6)}) m · 0–10 s`)
+  } else {
+    chartSubtitleParts.push('0–10 s')
+  }
+  if (sweepNote) {
+    chartSubtitleParts.push(sweepNote)
+  }
+  const chartSubtitle = chartSubtitleParts.join(' · ')
 
   const resultMetaParts = []
   if (activePointResult) {
-    if (activePointResult.runId != null) {
+    if (activePointResult.isHistorical) {
+      resultMetaParts.push(`Saved Run #${activePointResult.runId ?? '—'}`)
+      if (activePointResult.pointCount > 1) {
+        resultMetaParts.push(`Point 1 of ${activePointResult.pointCount}`)
+      }
+    } else if (activePointResult.runId != null) {
       resultMetaParts.push(`Run #${activePointResult.runId}`)
     }
+    if (activePointResult.modelVersion) {
+      resultMetaParts.push(activePointResult.modelVersion)
+    }
     if (activePointResult.durationMs != null) {
-      resultMetaParts.push(formatLatencyMs(activePointResult.durationMs))
+      resultMetaParts.push(
+        `${activePointResult.isHistorical ? 'Saved latency ' : ''}${formatLatencyMs(activePointResult.durationMs)}`,
+      )
     }
     if (activePointResult.coordinates) {
       const c = activePointResult.coordinates
-      resultMetaParts.push(`X: ${c.x}, Y: ${c.y}, Z: ${c.z} m`)
+      resultMetaParts.push(`X/Y/Z: ${formatCoordSummary(c, 6)} m`)
       resultMetaParts.push(`t = ${c.t} s`)
+      const snappedStep = snapTimeToPlaybackStep(c.t)
+      if (Math.abs(Number(c.t) - snappedStep) > 1e-9) {
+        resultMetaParts.push(`Mesh shows nearest 1 s step (${snappedStep} s)`)
+      }
     }
   }
 
+  const chartWaitingTitle = readiness.canPredict
+    ? 'No point profile loaded'
+    : readiness.label
+  const chartWaitingDescription = readiness.canPredict
+    ? 'Run a point prediction, click the blade, or select a saved run to load a 0–10 s profile.'
+    : readiness.detail
+
+  const activeProbeCoord = pickedPreviewPoint || activePointResult?.coordinates || null
+  const viewerAccessibleSummary = (() => {
+    const modeLabel =
+      colorScaleMode === 'auto'
+        ? 'auto-scaled'
+        : `fixed ${TEMP_COLOR_SCALE_K.min} to ${TEMP_COLOR_SCALE_K.max} K`
+    const rangeText = legendState.available
+      ? legendState.retained
+        ? `last valid blade range ${viewerTemperatureRange.min.toFixed(1)} to ${viewerTemperatureRange.max.toFixed(1)} K while graphics recover`
+        : `active blade range ${viewerTemperatureRange.min.toFixed(1)} to ${viewerTemperatureRange.max.toFixed(1)} K (${modeLabel})`
+      : 'temperature range unavailable'
+    const probeText = activeProbeCoord
+      ? `, selected point (${formatCoordSummary(activeProbeCoord, 6)}) m`
+      : ''
+    return `3D turbine blade heatmap at ${playbackTime} s, ${rangeText}${probeText}. Use the Run Prediction form coordinates as a keyboard alternative to clicking the blade.`
+  })()
+
   return (
     <div className="dashboard">
+      <a className="skip-link" href="#main-content">
+        Skip to main content
+      </a>
+
       <header className="header">
         <div>
           <h1>AeroTwin</h1>
           <p>3D Turbine Blade Thermal Digital Twin</p>
         </div>
 
-        <div className={`connection ${health ? 'online' : 'offline'}`}>
-          <span className="status-dot" />
-          {health ? 'Backend connected' : 'Backend disconnected'}
+        <div
+          className={`connection ${getConnectionClass(readiness.tone)}`}
+          title={readiness.detail}
+          role="status"
+          aria-live="polite"
+        >
+          <span className="status-dot" aria-hidden="true" />
+          {readiness.label}
         </div>
       </header>
 
-      <main className="dashboard-grid">
-        <section className="panel viewer-panel">
+      <main id="main-content" className="dashboard-grid" tabIndex={-1}>
+        <section
+          className="panel viewer-panel"
+          aria-labelledby="viewer-panel-heading"
+        >
           <div className="panel-heading">
-            <h2>Turbine Blade Temperature Map</h2>
+            <h2 id="viewer-panel-heading">Turbine Blade Temperature Map</h2>
           </div>
+
+          <p className="sr-only">{viewerAccessibleSummary}</p>
 
           <ThreeViewport
             timeSeconds={playbackTime}
-            refreshKey={mappingKey}
-            modelKey={`${model?.checkpoint || ''}:${modelInfoVersions.modelVersion || ''}`}
+            modelKey={`${model?.state || ''}:${model?.mode || ''}:${model?.checkpoint || ''}:${modelInfoVersions.modelVersion || ''}`}
             colorScaleMode={colorScaleMode}
-            probePoint={pickedPreviewPoint || activePointResult?.coordinates || null}
+            probePoint={activeProbeCoord}
+            canPredict={readiness.canPredict}
+            readinessStatus={readiness.status}
+            readinessDetail={readiness.detail}
             onMeshLoaded={setMeshPositions}
             onSelectBladePoint={handleSelectBladePoint}
-            onInferenceLatency={setLastInferenceMs}
             onTemperatureRangeChange={setViewerTemperatureRange}
             onPlaybackStateChange={setPlaybackViewer}
           />
 
           <TimePlaybackBar
             selectedTimeS={playbackTime}
+            loadedTimeS={playbackViewer.loadedTimeS}
             isPlaying={isPlaying}
             viewerStatus={playbackViewer.status}
             viewerError={playbackViewer.errorMessage}
+            canPredict={readiness.canPredict}
             onTogglePlay={handleTogglePlay}
             onChangeTime={handleManualTimeChange}
           />
         </section>
 
-        <aside className="side-column">
-          <section className="panel">
-            <div className="panel-heading">
-              <h2>Model Information</h2>
-            </div>
-
-            <div className="model-row">
-              <span>Checkpoint</span>
-              <strong>{model?.checkpoint || 'Not available'}</strong>
-            </div>
-
-            <div className="model-row">
-              <span>Model version</span>
-              <strong>{modelInfoVersions.modelVersion}</strong>
-            </div>
-
-            <div className="model-row">
-              <span>Backend version</span>
-              <strong>{modelInfoVersions.backendVersion}</strong>
-            </div>
-
-            <div className="model-row">
-              <span>Mesh vertices</span>
-              <strong>
-                {playbackViewer.vertexCount != null
-                  ? playbackViewer.vertexCount.toLocaleString()
-                  : '—'}
-              </strong>
-            </div>
-
-            <div className="model-row">
-              <span>Last inference</span>
-              <strong>{formatLatencyMs(lastInferenceMs)}</strong>
-            </div>
-
-            <div className="model-row">
-              <span>Time domain</span>
-              <strong>0–10 s</strong>
-            </div>
-          </section>
-
-          <section className="panel">
-            <div className="panel-heading">
-              <h2>Temperature Legend</h2>
-              {!legendState.available && (
-                <span className="tag warning">Unavailable</span>
+        <section className="panel legend-panel" aria-labelledby="legend-heading">
+          <div className="panel-heading">
+            <h2 id="legend-heading">Temperature Legend</h2>
+            {legendState.badgeLabel && (
+              <span className="tag warning">{legendState.badgeLabel}</span>
+            )}
+          </div>
+          <div
+            className="scale-toggle"
+            role="group"
+            aria-label="Thermal color scale mode"
+          >
+            <button
+              type="button"
+              className={`scale-toggle__btn${colorScaleMode === 'auto' ? ' scale-toggle__btn--active' : ''}`}
+              aria-pressed={colorScaleMode === 'auto'}
+              disabled={!legendState.available || graphicsStatus !== 'ok'}
+              onClick={() => setColorScaleMode('auto')}
+            >
+              Auto-scale
+            </button>
+            <button
+              type="button"
+              className={`scale-toggle__btn${colorScaleMode === 'fixed' ? ' scale-toggle__btn--active' : ''}`}
+              aria-pressed={colorScaleMode === 'fixed'}
+              disabled={!legendState.available || graphicsStatus !== 'ok'}
+              onClick={() => setColorScaleMode('fixed')}
+            >
+              Fixed ({TEMP_COLOR_SCALE_K.min}–{TEMP_COLOR_SCALE_K.max} K)
+            </button>
+          </div>
+          <div
+            className={`legend-bar${
+              legendState.mode === 'retained'
+                ? ' legend-bar--retained'
+                : legendState.mode === 'unavailable'
+                  ? ' legend-bar--unavailable'
+                  : ''
+            }`}
+            style={{ background: TURBO_GRADIENT }}
+            role="img"
+            aria-label={
+              legendState.available
+                ? legendState.retained
+                  ? `Last valid Turbo thermal color scale from ${legendTicks[0]?.label} to ${legendTicks[legendTicks.length - 1]?.label} while graphics recover`
+                  : `Turbo thermal color scale from ${legendTicks[0]?.label} to ${legendTicks[legendTicks.length - 1]?.label}`
+                : `Turbo thermal color scale — ${legendState.label}`
+            }
+          />
+          {legendState.available && legendTicks.length > 0 ? (
+            <div className="legend-scale">
+              <div
+                className={`legend-ticks${legendTicks.length === 1 ? ' legend-ticks--uniform' : ''}`}
+              >
+                {legendTicks.map((tick, index) => (
+                  <span
+                    key={`${tick.role}-${index}`}
+                    className={`legend-tick legend-tick--${tick.role}`}
+                  >
+                    {tick.label}
+                  </span>
+                ))}
+              </div>
+              {legendState.retained && (
+                <div className="legend-range-summary">
+                  <span>
+                    Last valid mesh range: {viewerTemperatureRange.min.toFixed(1)}–{viewerTemperatureRange.max.toFixed(1)} K
+                    {playbackViewer.loadedTimeS != null ? ` · ${playbackViewer.loadedTimeS} s` : ''}
+                  </span>
+                </div>
+              )}
+              {!legendState.retained && colorScaleMode === 'fixed' && (
+                <div className="legend-range-summary">
+                  <span>
+                    Active mesh: {viewerTemperatureRange.min.toFixed(1)}–{viewerTemperatureRange.max.toFixed(1)} K
+                  </span>
+                </div>
               )}
             </div>
-            <div
-              className="scale-toggle"
-              role="group"
-              aria-label="Thermal color scale mode"
-            >
-              <button
-                type="button"
-                className={`scale-toggle__btn${colorScaleMode === 'auto' ? ' scale-toggle__btn--active' : ''}`}
-                aria-pressed={colorScaleMode === 'auto'}
-                onClick={() => setColorScaleMode('auto')}
-              >
-                Auto-scale
-              </button>
-              <button
-                type="button"
-                className={`scale-toggle__btn${colorScaleMode === 'fixed' ? ' scale-toggle__btn--active' : ''}`}
-                aria-pressed={colorScaleMode === 'fixed'}
-                onClick={() => setColorScaleMode('fixed')}
-              >
-                Fixed ({TEMP_COLOR_SCALE_K.min}–{TEMP_COLOR_SCALE_K.max} K)
-              </button>
+          ) : (
+            <div className="legend-ticks legend-ticks--unavailable">
+              <span>{legendState.label}</span>
             </div>
-            <div
-              className="legend-bar"
-              style={{ background: TURBO_GRADIENT }}
-            />
-            {legendState.available ? (
-              colorScaleMode === 'auto' ? (
-                <div className="legend-ticks">
-                  <span>{legendState.minText}</span>
-                  <span>{legendState.maxText}</span>
-                </div>
-              ) : (
-                <div className="legend-ticks">
-                  <span>{TEMP_COLOR_SCALE_K.min} K</span>
-                  <span>{TEMP_COLOR_SCALE_K.max} K</span>
-                </div>
-              )
-            ) : (
-              <div className="legend-ticks">
-                <span>{legendState.label}</span>
-              </div>
-            )}
-          </section>
-        </aside>
+          )}
+        </section>
+
+        <section className="panel model-info-panel" aria-labelledby="model-info-heading">
+          <div className="panel-heading">
+            <h2 id="model-info-heading">Model Information</h2>
+          </div>
+
+          <dl className="model-list">
+            <div className="model-row">
+              <dt>Inference mode</dt>
+              <dd>{inferenceModeLabel}</dd>
+            </div>
+
+            <div className="model-row">
+              <dt>Checkpoint</dt>
+              <dd className="model-value--path">
+                {model?.checkpoint ? renderBreakablePath(model.checkpoint) : 'Unavailable'}
+              </dd>
+            </div>
+
+            <div className="model-row">
+              <dt>Model version</dt>
+              <dd>{modelInfoVersions.modelVersion}</dd>
+            </div>
+
+            <div className="model-row">
+              <dt>Backend version</dt>
+              <dd>{modelInfoVersions.backendVersion}</dd>
+            </div>
+
+            <div className="model-row">
+              <dt>Mesh vertices</dt>
+              <dd>
+                {playbackViewer.vertexCount != null ? (
+                  <>
+                    {playbackViewer.vertexCount.toLocaleString()}
+                    {playbackViewer.uniqueVertexCount != null && (
+                      <>
+                        {' '}
+                        <span className="model-value-sub">
+                          ({playbackViewer.uniqueVertexCount.toLocaleString()} unique)
+                        </span>
+                      </>
+                    )}
+                  </>
+                ) : (
+                  '—'
+                )}
+              </dd>
+            </div>
+
+            <div className="model-row">
+              <dt>Last point request</dt>
+              <dd>{formatLatencyMs(lastPointRequestMs)}</dd>
+            </div>
+
+            <div className="model-row">
+              <dt>Time domain</dt>
+              <dd>0–10 s</dd>
+            </div>
+          </dl>
+        </section>
 
         <section className="inference-workspace" aria-label="Point Inference Workspace">
           {import.meta.env.DEV && AnalyticsDevSwitcher && (
@@ -747,39 +1265,62 @@ export default function App() {
             </Suspense>
           )}
           <div className="inference-grid">
-            <section className="panel inference-card">
+            <section
+              className="panel inference-card"
+              aria-labelledby="run-prediction-heading"
+            >
               <div className="panel-heading">
-                <h2>Run Prediction</h2>
+                <h2 id="run-prediction-heading">Run Prediction</h2>
               </div>
 
-              <form onSubmit={runPrediction}>
-                <label className="field field--label">
-                  Label
+              <form className="inference-form" onSubmit={runPrediction} noValidate>
+                <div className="field">
+                  <label className="field-label" htmlFor="pred-label">
+                    Label
+                  </label>
                   <input
+                    id="pred-label"
                     value={label}
-                    onChange={(event) => setLabel(event.target.value)}
+                    onChange={handleLabelChange}
                     placeholder="e.g., Mid-span surface probe"
                     maxLength={100}
                   />
-                </label>
+                </div>
 
                 <div className="input-grid">
                   {Object.entries(input).map(([key, value]) => {
-                    const bounds = INPUT_BOUNDS[key]
+                    const bounds = effectiveBounds[key]
+                    const displayAxis =
+                      key === 't' ? 'Time' : key.toUpperCase()
+                    const isCoordAxis = key === 'x' || key === 'y' || key === 'z'
+                    const displayValue =
+                      isCoordAxis && focusedField !== key
+                        ? formatInputCoordDisplay(value, bounds, 7)
+                        : value
+                    const describedBy =
+                      key === 't' && timeDiffersFromPlayback
+                        ? `hint-${key} context-${key}`
+                        : `hint-${key}`
                     return (
-                      <label className="field field--mono" key={key}>
-                        <span>
-                          {key.toUpperCase()} {key === 't' ? '(s)' : '(m)'}
-                        </span>
+                      <div className="field field--mono" key={key}>
+                        <label className="field-label" htmlFor={`pred-${key}`}>
+                          {displayAxis} ({bounds?.unit || ''})
+                        </label>
                         <input
+                          id={`pred-${key}`}
                           type="number"
                           step="any"
                           min={bounds?.min}
                           max={bounds?.max}
                           name={key}
-                          value={value}
+                          value={displayValue}
+                          title={isCoordAxis ? String(value) : undefined}
+                          onFocus={() => setFocusedField(key)}
+                          onBlur={() =>
+                            setFocusedField((curr) => (curr === key ? null : curr))
+                          }
                           onChange={updateInput}
-                          aria-describedby={`hint-${key}`}
+                          aria-describedby={describedBy}
                           required
                         />
                         {bounds?.hint && (
@@ -787,30 +1328,50 @@ export default function App() {
                             {bounds.hint}
                           </span>
                         )}
-                      </label>
+                        {key === 't' && timeDiffersFromPlayback && (
+                          <span id={`context-${key}`} className="field-context-note">
+                            Mesh at {displayedMeshTimeLabel} · chart marker at {playbackTime} s
+                          </span>
+                        )}
+                      </div>
                     )
                   })}
                 </div>
 
                 <div className="surface-controls">
-                  <label className="surface-toggle">
-                    <input
-                      type="checkbox"
-                      checked={snapToSurface}
-                      onChange={(event) => setSnapToSurface(event.target.checked)}
-                    />
-                    <span>Snap to blade surface</span>
-                  </label>
+                  <div className="surface-toggle-row">
+                    <label className="surface-toggle">
+                      <input
+                        type="checkbox"
+                        checked={snapToSurface}
+                        onChange={(event) => setSnapToSurface(event.target.checked)}
+                      />
+                      <span>Snap to blade surface</span>
+                    </label>
 
-                  {inputSurfaceCheck && !inputSurfaceCheck.isOnSurface && (
-                    <div className="surface-warning" role="status">
+                    {canSnapDraft && !showFormSurfaceDistance && (
+                      <button
+                        type="button"
+                        className="surface-link-btn"
+                        onClick={handleSnapInputToSurface}
+                        disabled={!meshPositions}
+                      >
+                        Snap to surface
+                      </button>
+                    )}
+                  </div>
+
+                  {showFormSurfaceDistance && (
+                    <div className="surface-info" role="status">
                       <span>
-                        Off blade · {formatSurfaceDistanceMm(inputSurfaceCheck.distanceMm)}
+                        Distance from blade surface:{' '}
+                        {formatSurfaceDistanceMm(inputSurfaceCheck.distanceMm)}
                       </span>
                       <button
                         type="button"
                         className="surface-link-btn"
                         onClick={handleSnapInputToSurface}
+                        disabled={!meshPositions}
                       >
                         Snap to surface
                       </button>
@@ -821,7 +1382,7 @@ export default function App() {
                 <button
                   type="submit"
                   className="btn-primary"
-                  disabled={loading || !health}
+                  disabled={loading || !readiness.canPredict}
                 >
                   {loading ? 'Running...' : 'Run Prediction'}
                 </button>
@@ -841,55 +1402,82 @@ export default function App() {
 
               {saveMessage && (
                 <p
-                  role={saveMessage.startsWith('Could not') ? 'alert' : 'status'}
+                  role={
+                    saveMessage.startsWith('Prediction succeeded, but saving failed')
+                      ? 'alert'
+                      : 'status'
+                  }
                   className={
                     saveMessage.startsWith('Prediction succeeded, but saving failed')
                       ? 'feedback-warning'
-                      : saveMessage.startsWith('Could not')
-                        ? 'feedback-error'
-                        : 'feedback-success'
+                      : 'feedback-success'
                   }
                 >
                   {saveMessage}
                 </p>
               )}
+            </section>
 
-              {activePointResult && (
-                <div className="result">
-                  <div className="result-top">
-                    <h3>Temperature Prediction</h3>
-                    {resultSurfaceCheck && !resultSurfaceCheck.isOnSurface && (
-                      <div className="result-surface-flag">
-                        <span className="tag warning">
-                          Off blade ({formatSurfaceDistanceMm(resultSurfaceCheck.distanceMm)})
-                        </span>
-                        <button
-                          type="button"
-                          className="btn-secondary"
-                          onClick={handleSnapAndRerunResult}
-                          disabled={loading || !health}
-                        >
-                          Snap &amp; Re-run on blade
-                        </button>
-                      </div>
+            {activePointResult && (
+              <section
+                className="panel result result-card"
+                aria-label="Active point prediction result"
+              >
+                <div className="result-top">
+                  <div className="result-title-group">
+                    <h3>
+                      {activePointResult.isHistorical
+                        ? `Saved Prediction: ${activePointResult.label}`
+                        : 'Temperature Prediction'}
+                    </h3>
+                    {!resultMatchesDraft && (
+                      <span className="tag warning">Draft modified</span>
                     )}
                   </div>
+                  {resultSurfaceCheck && !resultSurfaceCheck.isOnSurface && (
+                    <div className="result-surface-flag">
+                      <span className="surface-distance-badge">
+                        {resultDistanceLabel}:{' '}
+                        {formatSurfaceDistanceMm(resultSurfaceCheck.distanceMm)}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        onClick={handleSnapAndRerunResult}
+                        disabled={loading || !readiness.canPredict || !meshPositions}
+                      >
+                        Snap &amp; Re-run
+                      </button>
+                    </div>
+                  )}
+                </div>
 
+                <div className="result-body">
                   <div className="temperature">
-                    {Number.isFinite(Number(activePointResult.temperatureK))
-                      ? Number(activePointResult.temperatureK).toFixed(2)
+                    {activePointResult.temperatureK != null
+                      ? activePointResult.temperatureK.toFixed(2)
                       : '—'}
                     <span>K</span>
                   </div>
 
                   {resultMetaParts.length > 0 && (
-                    <div className="result-details">
-                      {resultMetaParts.join(' · ')}
+                    <div className="result-meta">
+                      {resultMetaParts.map((part, idx) => (
+                        <span key={idx} className="result-meta-item">
+                          {part}
+                        </span>
+                      ))}
                     </div>
                   )}
                 </div>
-              )}
-            </section>
+
+                {!resultMatchesDraft && (
+                  <p className="surface-notice" role="status">
+                    Draft coordinates modified — run prediction to update this result.
+                  </p>
+                )}
+              </section>
+            )}
 
             <div className="inference-chart-card">
               <TemperatureChart
@@ -904,23 +1492,32 @@ export default function App() {
                     ? 'Mock data — not a PINN prediction'
                     : null
                 }
-                waitingTitle="Waiting for backend"
-                waitingDescription="Connect the backend to load the 0–10 s temperature profile."
+                waitingTitle={chartWaitingTitle}
+                waitingDescription={chartWaitingDescription}
               />
             </div>
           </div>
         </section>
 
         <ComparisonChart
-          datasets={comparisonDatasets}
           selectedKey={comparisonKey}
           onSelectKey={setComparisonKey}
           activeTimeS={playbackTime}
         />
 
-        <section className="panel history-card">
+        <section
+          className="panel history-card"
+          aria-labelledby="run-history-heading"
+        >
           <div className="panel-heading">
-            <h2>Run History</h2>
+            <div className="history-heading-group">
+              <h2 id="run-history-heading">Run History</h2>
+              <span className="history-limit-note">
+                {history.length >= HISTORY_LIMIT
+                  ? `Showing latest ${HISTORY_LIMIT} runs`
+                  : `${history.length} saved`}
+              </span>
+            </div>
             <button
               type="button"
               className="btn-secondary"
@@ -931,63 +1528,98 @@ export default function App() {
             </button>
           </div>
 
+          {historyError && (
+            <p role="alert" className="feedback-error">
+              {historyError}
+            </p>
+          )}
+
           {history.length === 0 ? (
-            <div className="history-empty">
-              No saved runs yet.
+            <div className="history-empty" role="status">
+              {historyLoading ? 'Loading saved runs…' : 'No saved runs yet.'}
             </div>
           ) : (
             <div className="history-table-wrap">
-              <div className="history-header" role="row">
-                <span>ID</span>
-                <span>Label</span>
-                <span>Temp</span>
-                <span>Coordinates (m)</span>
-                <span>Time</span>
-                <span>Latency</span>
-                <span className="history-cell--action">Action</span>
-              </div>
-              {history.map((run) => {
-                const firstPred = run.predictions?.[0]
-                const firstCoord = run.coordinates?.[0]
-                const isActive = activeRunId === run.id
-                return (
-                  <div
-                    key={run.id}
-                    className={`history-row${isActive ? ' history-row--active' : ''}`}
-                    role="row"
-                  >
-                    <span className="history-cell--mono">#{run.id}</span>
-                    <span className="history-cell--label">
-                      {run.label || `Run ${run.id}`}
-                    </span>
-                    <span className="history-cell--mono">
-                      {firstPred?.temperature_k != null
-                        ? formatTemperatureK(firstPred.temperature_k, 2)
-                        : '—'}
-                    </span>
-                    <span className="history-cell--coords">
-                      {formatCoordSummary(firstCoord)}
-                    </span>
-                    <span className="history-cell--mono">
-                      {firstCoord?.t != null ? `${firstCoord.t} s` : '—'}
-                    </span>
-                    <span className="history-cell--mono">
-                      {run.duration_ms != null
-                        ? formatLatencyMs(run.duration_ms)
-                        : '—'}
-                    </span>
-                    <span className="history-cell--action">
-                      <button
-                        type="button"
-                        className={`btn-secondary${isActive ? ' btn-secondary--active' : ''}`}
-                        onClick={() => openRun(run.id)}
+              <table className="history-table">
+                <caption className="sr-only">
+                  Saved simulation runs (showing latest {HISTORY_LIMIT})
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">ID</th>
+                    <th scope="col">Label</th>
+                    <th scope="col" className="history-cell--num">
+                      Temp
+                    </th>
+                    <th scope="col">Coordinates (m)</th>
+                    <th scope="col" className="history-cell--num">
+                      Time
+                    </th>
+                    <th scope="col" className="history-cell--num">
+                      Latency
+                    </th>
+                    <th scope="col" className="history-cell--action">
+                      Action
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {history.map((run) => {
+                    const firstPred = run.predictions?.[0]
+                    const firstCoord = run.coordinates?.[0]
+                    const isActive = activeRunId === run.id
+                    const runLabel = run.label || `Run ${run.id}`
+                    const pointCount = Math.max(
+                      Array.isArray(run.coordinates) ? run.coordinates.length : 0,
+                      Array.isArray(run.predictions) ? run.predictions.length : 0,
+                    )
+                    return (
+                      <tr
+                        key={run.id}
+                        className={isActive ? 'history-row--active' : undefined}
+                        aria-current={isActive ? 'true' : undefined}
                       >
-                        {isActive ? 'Active' : 'View'}
-                      </button>
-                    </span>
-                  </div>
-                )
-              })}
+                        <td className="history-cell--mono">#{run.id}</td>
+                        <td className="history-cell--label" title={runLabel}>
+                          {runLabel}
+                          {pointCount > 1 ? ` (${pointCount} pts)` : ''}
+                        </td>
+                        <td className="history-cell--mono history-cell--num">
+                          {firstPred?.temperature_k != null
+                            ? formatTemperatureK(firstPred.temperature_k, 2)
+                            : '—'}
+                        </td>
+                        <td className="history-cell--coords">
+                          {formatCoordSummary(firstCoord, 6)}
+                        </td>
+                        <td className="history-cell--mono history-cell--num">
+                          {firstCoord?.t != null ? `${firstCoord.t} s` : '—'}
+                        </td>
+                        <td className="history-cell--mono history-cell--num">
+                          {run.duration_ms != null
+                            ? formatLatencyMs(run.duration_ms)
+                            : '—'}
+                        </td>
+                        <td className="history-cell--action">
+                          <button
+                            type="button"
+                            className={`btn-secondary${isActive ? ' btn-secondary--active' : ''}`}
+                            aria-label={
+                              isActive
+                                ? `Active run #${run.id}: ${runLabel}`
+                                : `View run #${run.id}: ${runLabel}`
+                            }
+                            aria-pressed={isActive}
+                            onClick={() => openRun(run.id)}
+                          >
+                            {isActive ? 'Active' : 'View'}
+                          </button>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
             </div>
           )}
         </section>

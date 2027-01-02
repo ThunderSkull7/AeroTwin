@@ -1,9 +1,215 @@
 import { TEMP_COLOR_SCALE_K } from './temperatureMapping.js'
 
+/**
+ * Authoritative API request validation bounds matching backend/app/api/validation.py
+ * (includes float32 STL tolerances on X and Y minimums).
+ */
+export const DOMAIN_BOUNDS = Object.freeze({
+  x: Object.freeze({ min: -0.0670455, max: 0.001, unit: 'm', hint: '−0.0670455 to 0.001 m' }),
+  y: Object.freeze({ min: -0.0009973, max: 0.038, unit: 'm', hint: '−0.0009973 to 0.038 m' }),
+  z: Object.freeze({ min: 0, max: 0.02, unit: 'm', hint: '0 to 0.020 m' }),
+  t: Object.freeze({ min: 0, max: 10, unit: 's', hint: '0 to 10 s' }),
+})
+
+/**
+ * PhysicalBenchmarkAdapter checkpoint coordinate bounds (backend/app/inference/
+ * physical_benchmark_adapter.py). Tighter than validation.py by <= 0.5 um on X/Y min.
+ */
+export const ADAPTER_BOUNDS = Object.freeze({
+  x: Object.freeze({ min: -0.067045, max: 0.001, unit: 'm', hint: '−0.067045 to 0.001 m' }),
+  y: Object.freeze({ min: -0.000997, max: 0.038, unit: 'm', hint: '−0.000997 to 0.038 m' }),
+  z: Object.freeze({ min: 0, max: 0.02, unit: 'm', hint: '0 to 0.020 m' }),
+  t: Object.freeze({ min: 0, max: 10, unit: 's', hint: '0 to 10 s' }),
+})
+
+/**
+ * Resolve effective live prediction bounds for the active backend model.
+ * Uses ADAPTER_BOUNDS for physical-benchmark-v2 (or unknown real model default)
+ * so requests rejected by the checkpoint adapter are caught client-side first.
+ */
+export function getEffectivePredictionBounds(modelVersion) {
+  if (!modelVersion || modelVersion === 'physical-benchmark-v2') {
+    return ADAPTER_BOUNDS
+  }
+  return ADAPTER_BOUNDS
+}
+
+/**
+ * Format an unfocused coordinate input value to `decimals` decimal places for
+ * readability WITHOUT mutating full precision or masking out-of-bounds values.
+ */
+export function formatInputCoordDisplay(rawValue, axisBounds = null, decimals = 7) {
+  const num = parseStrictNumber(rawValue)
+  if (num === null) return String(rawValue ?? '')
+  if (axisBounds && (num < axisBounds.min || num > axisBounds.max)) {
+    return String(rawValue)
+  }
+  if (num !== 0 && Math.abs(num) < 10 ** -decimals) {
+    return String(rawValue)
+  }
+  const fixed = num.toFixed(decimals)
+  const trimmed = fixed.replace(/(\.\d*?[1-9])0+$/, '$1').replace(/\.0+$/, '')
+  return trimmed === '-0' ? '0' : trimmed
+}
+
+/**
+ * Pure label state helper ensuring non-centroid selections never inherit an
+ * auto-assigned or restored "Blade Centroid" label while preserving user-typed labels.
+ *
+ * source: 'auto-centroid' | 'auto-point' | 'restored' | 'user'
+ */
+export function resolveLabelForPointChange(currentLabel, labelMeta, nextCoord) {
+  if (labelMeta?.source === 'user') {
+    return { label: currentLabel, meta: labelMeta }
+  }
+  if (
+    labelMeta?.coord &&
+    nextCoord &&
+    coordsApproximatelyEqual(labelMeta.coord, nextCoord, { includeTime: false, epsilon: 1e-6 })
+  ) {
+    return { label: currentLabel, meta: labelMeta }
+  }
+  return {
+    label: '',
+    meta: { source: 'auto-point', coord: nextCoord ? { x: nextCoord.x, y: nextCoord.y, z: nextCoord.z } : null },
+  }
+}
+
+/**
+ * Snap ONLY sub-micron STL float32 boundary rounding (<= toleranceM) onto
+ * ADAPTER_BOUNDS so the real PINN checkpoint accepts all 2,360 mesh vertices.
+ * Throws if a vertex genuinely exceeds the tolerance. Never used on user input.
+ */
+export function clampStlQueryCoordinate(
+  coord,
+  bounds = ADAPTER_BOUNDS,
+  toleranceM = 1e-6,
+) {
+  const out = {}
+  for (const axis of ['x', 'y', 'z']) {
+    const val = coord?.[axis]
+    const b = bounds?.[axis]
+    if (!isFiniteNum(val) || !b) {
+      throw new Error(`Invalid STL vertex coordinate on axis ${axis.toUpperCase()}.`)
+    }
+    if (val < b.min) {
+      if (b.min - val > toleranceM) {
+        throw new Error(`STL vertex ${axis.toUpperCase()}=${val} exceeds adapter tolerance below ${b.min} m.`)
+      }
+      out[axis] = b.min
+    } else if (val > b.max) {
+      if (val - b.max > toleranceM) {
+        throw new Error(`STL vertex ${axis.toUpperCase()}=${val} exceeds adapter tolerance above ${b.max} m.`)
+      }
+      out[axis] = b.max
+    } else {
+      out[axis] = val
+    }
+  }
+  return out
+}
+
 const UNIFORM_RANGE_EPSILON = 1e-6
 
 function isFiniteNum(value) {
   return typeof value === 'number' && Number.isFinite(value)
+}
+
+/**
+ * Parse a numeric input strictly so empty strings, whitespace, null, undefined,
+ * booleans, NaN, and Infinity are rejected instead of coerced to 0.
+ */
+export function parseStrictNumber(value) {
+  if (typeof value === 'boolean' || value === null || value === undefined) {
+    return null
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    if (!trimmed) return null
+    const parsed = Number(trimmed)
+    return Number.isFinite(parsed) ? parsed : null
+  }
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
+/**
+ * Validate physical (x, y, z, t) coordinates against DOMAIN_BOUNDS without
+ * clamping invalid inputs.
+ */
+export function validateCoordinates(rawCoords, bounds = DOMAIN_BOUNDS) {
+  if (!rawCoords || typeof rawCoords !== 'object') {
+    return {
+      valid: false,
+      coordinates: null,
+      error: 'Enter valid numeric values for every coordinate.',
+    }
+  }
+
+  const parsed = {}
+  for (const axis of ['x', 'y', 'z', 't']) {
+    const num = parseStrictNumber(rawCoords[axis])
+    if (num === null) {
+      return {
+        valid: false,
+        coordinates: null,
+        error: `Enter a valid finite number for ${axis.toUpperCase()}.`,
+      }
+    }
+    const axisBound = bounds?.[axis]
+    if (axisBound && (num < axisBound.min || num > axisBound.max)) {
+      return {
+        valid: false,
+        coordinates: null,
+        error: `${axis.toUpperCase()} must be within [${axisBound.min}, ${axisBound.max}] ${axisBound.unit || ''}.`.trim(),
+      }
+    }
+    parsed[axis] = num
+  }
+
+  return { valid: true, coordinates: parsed, error: null }
+}
+
+/**
+ * Compare two spatial (and optional temporal) coordinate objects within epsilon.
+ */
+export function coordsApproximatelyEqual(a, b, { includeTime = true, epsilon = 1e-6 } = {}) {
+  if (!a || !b) return false
+  const axes = includeTime ? ['x', 'y', 'z', 't'] : ['x', 'y', 'z']
+  for (const axis of axes) {
+    const av = parseStrictNumber(a[axis])
+    const bv = parseStrictNumber(b[axis])
+    if (av === null || bv === null) return false
+    if (Math.abs(av - bv) > epsilon) return false
+  }
+  return true
+}
+
+export function formatCoordDisplay(value, decimals = 6) {
+  const num = parseStrictNumber(value)
+  if (num === null) return '—'
+  const rounded = Number(num.toFixed(decimals))
+  return String(Object.is(rounded, -0) ? 0 : rounded)
+}
+
+export function formatCoordSummary(coord, decimals = 6) {
+  if (!coord || typeof coord !== 'object') return '—'
+  const x = formatCoordDisplay(coord.x, decimals)
+  const y = formatCoordDisplay(coord.y, decimals)
+  const z = formatCoordDisplay(coord.z, decimals)
+  if (x === '—' || y === '—' || z === '—') return '—'
+  return `${x}, ${y}, ${z}`
+}
+
+export function formatTemperatureK(value, decimals = 2) {
+  const num = parseStrictNumber(value)
+  if (num === null) return '—'
+  return `${num.toFixed(decimals)} K`
+}
+
+export function formatLatencyMs(value) {
+  const num = parseStrictNumber(value)
+  if (num === null || num < 0) return '—'
+  return `${num.toFixed(1)} ms`
 }
 
 /**
@@ -54,8 +260,14 @@ export function computeColorScaleBounds(
 }
 
 /**
- * Compute tight 3/4 isometric camera framing from blade bounding-box dimensions.
- * Ensures the blade fills roughly 55–65% of the limiting viewport dimension.
+ * Compute balanced 3/4 camera framing targeting a requested projected viewport
+ * coverage without distorting or scaling the underlying blade geometry.
+ *
+ * When centered `vertices` (flat Float32Array/Array of x,y,z triples) are
+ * provided, performs binary search against exact perspective projection so the
+ * visible blade height fills ~`fillFraction` (default 0.66) without exceeding
+ * `targetFillW` (default 0.78) or clipping any vertex.
+ * Falls back to bounding-sphere framing when `vertices` are omitted.
  */
 export function computeCameraFraming({
   sizeX,
@@ -64,6 +276,8 @@ export function computeCameraFraming({
   fovDeg = 45,
   aspect = 1.6,
   fillFraction = 0.55,
+  targetFillW = 0.78,
+  vertices = null,
 }) {
   const sx = isFiniteNum(sizeX) && sizeX > 0 ? sizeX : 1
   const sy = isFiniteNum(sizeY) && sizeY > 0 ? sizeY : 1
@@ -73,32 +287,119 @@ export function computeCameraFraming({
 
   const safeAspect = isFiniteNum(aspect) && aspect > 0 ? Math.max(aspect, 0.35) : 1.6
   const vFov = (fovDeg * Math.PI) / 180
-  const hFov = 2 * Math.atan(Math.tan(vFov / 2) * safeAspect)
+  const tanHalfV = Math.tan(vFov / 2)
+  const hFov = 2 * Math.atan(tanHalfV * safeAspect)
+  const tanHalfH = tanHalfV * safeAspect
   const limitingHalfFov = Math.min(vFov, hFov) * 0.5
 
-  const safeFill = isFiniteNum(fillFraction) ? Math.max(0.2, Math.min(0.95, fillFraction)) : 0.55
-  const distance = radius / (Math.sin(limitingHalfFov) * safeFill)
+  const safeFill = isFiniteNum(fillFraction)
+    ? Math.max(0.2, Math.min(0.92, fillFraction))
+    : 0.55
+  const safeFillW = isFiniteNum(targetFillW)
+    ? Math.max(0.2, Math.min(0.92, targetFillW))
+    : 0.78
 
-  // Informative 3/4 isometric view direction (normalized)
-  const dirX = 0.52
-  const dirY = 0.42
-  const dirZ = 0.74
-  const dirLen = Math.sqrt(dirX * dirX + dirY * dirY + dirZ * dirZ)
+  // Balanced 3/4 view direction showcasing broad blade surface, twist, and thermal gradient
+  const rawDirX = 0.28
+  const rawDirY = 0.42
+  const rawDirZ = 0.86
+  const dirLen = Math.sqrt(rawDirX * rawDirX + rawDirY * rawDirY + rawDirZ * rawDirZ)
+  const fx = rawDirX / dirLen
+  const fy = rawDirY / dirLen
+  const fz = rawDirZ / dirLen
+
+  let distance = radius / (Math.sin(limitingHalfFov) * safeFill)
+  let projectedHeightFraction = null
+  let projectedWidthFraction = null
+
+  const vertLen = vertices?.length ? Math.floor(vertices.length / 3) * 3 : 0
+  if (vertLen >= 3) {
+    // Build orthonormal camera basis matching Three.js lookAt(0,0,0) with world up (0,1,0)
+    // right = normalize(cross(worldUp, fwd)) = normalize((fz, 0, -fx))
+    let rx = fz
+    let ry = 0
+    let rz = -fx
+    const rLen = Math.hypot(rx, ry, rz) || 1
+    rx /= rLen
+    ry /= rLen
+    rz /= rLen
+    // up = cross(fwd, right)
+    const ux = fy * rz - fz * ry
+    const uy = fz * rx - fx * rz
+    const uz = fx * ry - fy * rx
+
+    let maxPz = -Infinity
+    for (let i = 0; i < vertLen; i += 3) {
+      const pz = vertices[i] * fx + vertices[i + 1] * fy + vertices[i + 2] * fz
+      if (pz > maxPz) maxPz = pz
+    }
+
+    const measureAtDistance = (d) => {
+      let minNx = Infinity
+      let maxNx = -Infinity
+      let minNy = Infinity
+      let maxNy = -Infinity
+      for (let i = 0; i < vertLen; i += 3) {
+        const vx = vertices[i]
+        const vy = vertices[i + 1]
+        const vz = vertices[i + 2]
+        const zc = d - (vx * fx + vy * fy + vz * fz)
+        if (zc <= 1e-6) {
+          return { hFrac: Infinity, wFrac: Infinity, clipped: true }
+        }
+        const px = vx * rx + vy * ry + vz * rz
+        const py = vx * ux + vy * uy + vz * uz
+        const nx = px / (zc * tanHalfH)
+        const ny = py / (zc * tanHalfV)
+        if (nx < minNx) minNx = nx
+        if (nx > maxNx) maxNx = nx
+        if (ny < minNy) minNy = ny
+        if (ny > maxNy) maxNy = ny
+      }
+      const hFrac = (maxNy - minNy) * 0.5
+      const wFrac = (maxNx - minNx) * 0.5
+      const clipped =
+        Math.abs(minNx) > 0.96 ||
+        Math.abs(maxNx) > 0.96 ||
+        Math.abs(minNy) > 0.96 ||
+        Math.abs(maxNy) > 0.96
+      return { hFrac, wFrac, clipped }
+    }
+
+    let lo = Math.max(maxPz + radius * 0.35, radius * 1.15)
+    let hi = Math.max(distance * 1.6, lo * 2)
+    while (hi < lo * 32) {
+      const m = measureAtDistance(hi)
+      if (!m.clipped && m.hFrac <= safeFill && m.wFrac <= safeFillW) break
+      hi *= 1.5
+    }
+    for (let iter = 0; iter < 20; iter++) {
+      const mid = (lo + hi) * 0.5
+      const m = measureAtDistance(mid)
+      if (!m.clipped && m.hFrac <= safeFill && m.wFrac <= safeFillW) {
+        hi = mid
+      } else {
+        lo = mid
+      }
+    }
+    distance = hi
+    const finalMetrics = measureAtDistance(distance)
+    projectedHeightFraction = finalMetrics.hFrac
+    projectedWidthFraction = finalMetrics.wFrac
+  }
 
   return {
-    position: [
-      (dirX / dirLen) * distance,
-      (dirY / dirLen) * distance,
-      (dirZ / dirLen) * distance,
-    ],
+    position: [fx * distance, fy * distance, fz * distance],
     target: [0, 0, 0],
     radius,
     diagonal,
     distance,
+    projectedHeightFraction,
+    projectedWidthFraction,
     near: Math.max(radius / 1000, 0.0001),
     far: radius * 40,
-    minDistance: radius * 0.9,
-    maxDistance: radius * 8,
+    minDistance: Math.min(Math.max(radius * 1.15, 0.001), distance * 0.85),
+    maxDistance: Math.max(radius * 8, distance * 2.5),
   }
 }
 

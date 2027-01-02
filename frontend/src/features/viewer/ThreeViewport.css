@@ -1,53 +1,58 @@
 .three-viewport-wrapper {
   position: relative;
-  flex: 1;
+  flex: 1 0 auto;
   width: 100%;
-  min-height: 420px;
+  height: 412px;
+  min-height: 412px;
   border: 1px solid var(--viewport-border);
   border-radius: var(--radius-md);
   overflow: hidden;
   background-color: var(--viewport);
 }
 
+/* Absolute inset prevents Three.js inline canvas pixel height from blocking shrink on resize */
 .three-viewport-canvas {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  min-height: 420px;
   display: block;
+  touch-action: none;
 }
 
 .three-viewport-canvas canvas {
   display: block;
-  width: 100%;
-  height: 100%;
+  width: 100% !important;
+  height: 100% !important;
 }
 
 .three-viewport-reset {
   position: absolute;
-  top: 0.75rem;
-  right: 0.75rem;
+  top: var(--space-3);
+  right: var(--space-3);
   z-index: 2;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 32px;
-  padding: 0 12px;
-  font-size: 12px;
-  font-weight: 500;
+  min-height: 34px;
+  padding: 0 var(--space-3);
+  font-size: 12.5px;
+  font-weight: 600;
   color: var(--viewport-text);
   background: var(--viewport-surface-2);
-  border: 1px solid var(--viewport-border);
+  border: 1px solid rgba(199, 190, 180, 0.35);
   border-radius: var(--radius-sm);
   cursor: pointer;
-  transition: border-color 120ms ease-out;
+  transition: border-color 120ms ease-out, background-color 120ms ease-out;
 }
 
 .three-viewport-reset:hover:not(:disabled) {
-  border-color: var(--accent);
+  border-color: var(--viewport-accent);
+  background: #524C47;
 }
 
 .three-viewport-reset:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--viewport-accent);
   outline-offset: 2px;
 }
 
@@ -64,23 +69,22 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  padding: var(--space-6);
   text-align: center;
   pointer-events: none;
 }
 
 .three-viewport-empty-kicker {
-  margin: 0 0 6px;
-  font-size: 11px;
+  margin: 0 0 var(--space-2);
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--accent);
+  letter-spacing: 0.04em;
+  color: var(--viewport-accent);
 }
 
 .three-viewport-empty-title {
-  margin: 0 0 6px;
-  font-size: 14px;
+  margin: 0 0 var(--space-2);
+  font-size: 15px;
   font-weight: 600;
   color: var(--viewport-text);
 }
@@ -95,16 +99,17 @@
 
 .three-viewport-overlay {
   position: absolute;
-  left: 0.75rem;
-  bottom: 0.75rem;
+  left: var(--space-3);
+  bottom: var(--space-3);
   z-index: 2;
-  max-width: min(75%, 420px);
-  padding: 0.4rem 0.65rem;
-  font-size: 12px;
+  max-width: min(74%, 420px);
+  padding: var(--space-2) 10px;
+  font-size: 12.5px;
   font-weight: 500;
+  line-height: 1.35;
   color: var(--viewport-text);
   background: var(--viewport-surface);
-  border: 1px solid var(--viewport-border);
+  border: 1px solid rgba(199, 190, 180, 0.28);
   border-radius: var(--radius-sm);
   pointer-events: none;
 }
@@ -117,15 +122,15 @@
 
 .three-viewport-hint {
   position: absolute;
-  right: 0.75rem;
-  bottom: 0.75rem;
+  right: var(--space-3);
+  bottom: var(--space-3);
   z-index: 2;
-  padding: 0.35rem 0.6rem;
-  font-size: 11px;
+  padding: 5px 10px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--viewport-muted);
-  background: rgba(59, 55, 52, 0.85);
-  border: 1px solid var(--viewport-border);
+  background: rgba(59, 55, 52, 0.88);
+  border: 1px solid rgba(199, 190, 180, 0.22);
   border-radius: var(--radius-sm);
   pointer-events: none;
 }
@@ -134,7 +139,7 @@
   width: 220px;
   max-width: 100%;
   height: 5px;
-  margin-top: 0.45rem;
+  margin-top: var(--space-2);
   overflow: hidden;
   border-radius: var(--radius-full);
   background: var(--viewport-surface-2);
@@ -143,30 +148,52 @@
 .temperature-progress-fill {
   height: 100%;
   border-radius: inherit;
-  background: var(--accent);
+  background: var(--viewport-accent);
   transition: width 120ms ease-out;
 }
 
 @media (max-width: 1024px) {
-  .three-viewport-wrapper,
-  .three-viewport-canvas {
+  .three-viewport-wrapper {
+    height: 360px;
     min-height: 360px;
   }
 }
 
 @media (max-width: 768px) {
-  .three-viewport-wrapper,
-  .three-viewport-canvas {
+  .three-viewport-wrapper {
+    height: 300px;
     min-height: 300px;
   }
 }
 
-@media (max-width: 520px) {
+@media (max-width: 560px) {
+  .three-viewport-wrapper {
+    height: 260px;
+    min-height: 260px;
+  }
+
   .three-viewport-hint {
-    display: none;
+    right: auto;
+    left: var(--space-2);
+    top: var(--space-2);
+    bottom: auto;
+    max-width: calc(100% - 108px);
+    padding: 4px 8px;
+    font-size: 11px;
+    line-height: 1.25;
+  }
+
+  .three-viewport-reset {
+    top: var(--space-2);
+    right: var(--space-2);
+    min-height: 32px;
+    padding: 0 10px;
+    font-size: 12px;
   }
 
   .three-viewport-overlay {
-    max-width: calc(100% - 1.5rem);
+    left: var(--space-2);
+    bottom: var(--space-2);
+    max-width: calc(100% - 16px);
   }
 }

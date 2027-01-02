@@ -205,3 +205,76 @@ test('repository audit JSON artifacts produce valid paired datasets with honest 
   )
   assert.equal(bundle.heldOutCount, 13182)
 })
+
+test('Day 25 final benchmark integrates dynamically when compatible and rejects SHA mismatch', () => {
+  const tsRaw = fs.readFileSync(
+    new URL('../../../../docs/audits/timeseries_bounds_check.json', import.meta.url),
+    'utf8',
+  )
+  const w2Raw = fs.readFileSync(
+    new URL('../../../../docs/audits/week2_reference_comparison.json', import.meta.url),
+    'utf8',
+  )
+  const d25Raw = fs.readFileSync(
+    new URL('../../../../results/benchmarks/pinn_vs_reference_metrics.json', import.meta.url),
+    'utf8',
+  )
+  const splitRaw = fs.readFileSync(
+    new URL('../../../../data/benchmarks/frozen_validation_split.json', import.meta.url),
+    'utf8',
+  )
+
+  const timeseriesAudit = JSON.parse(tsRaw)
+  const week2Audit = JSON.parse(w2Raw)
+  const finalBenchmark = JSON.parse(d25Raw)
+  const frozenSplit = JSON.parse(splitRaw)
+
+  const bundle = buildComparisonDatasetsFromAudits({
+    timeseriesAudit,
+    week2Audit,
+    finalBenchmark,
+    frozenSplit,
+  })
+  assert.equal(bundle.metricsSource, 'results/benchmarks/pinn_vs_reference_metrics.json')
+  assert.equal(bundle.heldOutCount, 14641)
+  assert.equal(bundle.pdeEvalCount, 2000)
+  assert.equal(bundle.meshEvalCount, 25960)
+  assert.equal(bundle.below800kCount, 11310)
+  assert.equal(bundle.violations300To1300, 0)
+  assert.equal(bundle.verifiedGridMetrics[0].displayValue, '4.60 K')
+  assert.equal(bundle.verifiedGridMetrics[0].scope, 'Frozen 4D grid (14,641 pts)')
+  assert.equal(bundle.verifiedGridMetrics[2].label, 'Rel L₂ (Total)')
+  assert.equal(bundle.verifiedGridMetrics[2].displayValue, '0.777%')
+  assert.equal(bundle.verifiedGridMetrics[3].scope, 'Interior split (2,000 pts)')
+  assert.match(bundle.provenanceSummary, /not CFD/i)
+  assert.match(bundle.provenanceSummary, /11,310/)
+  assert.equal(bundle.provenanceItems.length, 4)
+  assert.deepEqual(
+    bundle.provenanceItems.map((i) => i.label),
+    ['Methodology', 'Comparison curves', 'Aggregate metrics', 'Known limitation'],
+  )
+  assert.match(bundle.provenanceItems[3].text, /11,310/)
+  assert.match(bundle.provenanceItems[3].text, /800 K/)
+  assert.match(bundle.provenanceItems[3].text, /0 outside/i)
+
+  // Missing split omits sample counts rather than fabricating them
+  const noSplitBundle = buildComparisonDatasetsFromAudits({
+    timeseriesAudit,
+    week2Audit,
+    finalBenchmark,
+    frozenSplit: null,
+  })
+  assert.equal(noSplitBundle.heldOutCount, null)
+  assert.equal(noSplitBundle.pdeEvalCount, null)
+  assert.equal(noSplitBundle.verifiedGridMetrics[0].scope, 'Frozen 4D grid')
+
+  // SHA mismatch falls back cleanly to compatible Week 2 audit
+  const mismatchBundle = buildComparisonDatasetsFromAudits({
+    timeseriesAudit,
+    week2Audit,
+    finalBenchmark: { ...finalBenchmark, validation_npz_sha256: 'deadbeef' },
+    frozenSplit,
+  })
+  assert.equal(mismatchBundle.metricsSource, 'docs/audits/week2_reference_comparison.json')
+  assert.equal(mismatchBundle.heldOutCount, 13182)
+})

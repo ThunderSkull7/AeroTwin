@@ -183,3 +183,283 @@ test('findClosestPointOnMesh matches exact vertices, face interiors, and perpend
   assert.equal(formatSurfaceDistanceMm(0), '0.00 mm')
   assert.equal(formatSurfaceDistanceMm(NaN), '—')
 })
+
+test('validateCoordinates matches authoritative STL/backend bounds and rejects empty/non-finite inputs', async () => {
+  const {
+    DOMAIN_BOUNDS,
+    coordsApproximatelyEqual,
+    formatCoordDisplay,
+    formatLatencyMs,
+    formatTemperatureK,
+    parseStrictNumber,
+    validateCoordinates,
+  } = await import('./viewerHelpers.js')
+
+  // Previously rejected real STL boundary vertices must pass without clamping
+  const stlEdge = {
+    x: -0.06704545021057129,
+    y: -0.0009972804691642523,
+    z: 0.019999999552965164,
+    t: 5.25,
+  }
+  const edgeRes = validateCoordinates(stlEdge, DOMAIN_BOUNDS)
+  assert.equal(edgeRes.valid, true)
+  assert.equal(edgeRes.coordinates.x, stlEdge.x)
+  assert.equal(edgeRes.coordinates.y, stlEdge.y)
+  assert.equal(edgeRes.coordinates.t, 5.25)
+
+  // Exact min and max boundaries
+  assert.equal(
+    validateCoordinates({ x: -0.0670455, y: -0.0009973, z: 0, t: 0 }).valid,
+    true,
+  )
+  assert.equal(
+    validateCoordinates({ x: 0.001, y: 0.038, z: 0.02, t: 10 }).valid,
+    true,
+  )
+
+  // Out-of-domain values rejected (never silently clamped)
+  assert.equal(validateCoordinates({ x: -0.067046, y: 0, z: 0, t: 0 }).valid, false)
+  assert.equal(validateCoordinates({ x: 0.0011, y: 0, z: 0, t: 0 }).valid, false)
+  assert.equal(validateCoordinates({ x: 0, y: -0.000998, z: 0, t: 0 }).valid, false)
+  assert.equal(validateCoordinates({ x: 0, y: 0, z: 0.021, t: 0 }).valid, false)
+  assert.equal(validateCoordinates({ x: 0, y: 0, z: 0, t: 10.01 }).valid, false)
+
+  // Empty strings, whitespace, null, booleans, NaN, Infinity never coerce to 0
+  for (const bad of ['', '   ', null, undefined, true, false, NaN, Infinity, -Infinity]) {
+    assert.equal(parseStrictNumber(bad), null)
+    assert.equal(validateCoordinates({ x: bad, y: 0, z: 0, t: 5 }).valid, false)
+  }
+
+  // Formatting never coerces missing values to 0
+  assert.equal(formatTemperatureK(null), '—')
+  assert.equal(formatTemperatureK(undefined), '—')
+  assert.equal(formatTemperatureK(''), '—')
+  assert.equal(formatTemperatureK(938.725), '938.73 K')
+  assert.equal(formatLatencyMs(null), '—')
+  assert.equal(formatLatencyMs(-5), '—')
+  assert.equal(formatLatencyMs(12.34), '12.3 ms')
+  assert.equal(formatCoordDisplay(-0.04426195099949837, 6), '-0.044262')
+  assert.equal(coordsApproximatelyEqual(stlEdge, { ...stlEdge }), true)
+  assert.equal(coordsApproximatelyEqual(stlEdge, { ...stlEdge, t: 5.5 }), false)
+})
+
+test('computeCameraFraming vertex-aware solver targets 60–70% projected height on real STL aspect ratios', async () => {
+  const fs = await import('node:fs')
+  const buf = fs.readFileSync(
+    new URL('../../../../data/meshes/turbine_blade.stl', import.meta.url),
+  )
+  const triCount = buf.readUInt32LE(80)
+  const raw = new Float32Array(triCount * 9)
+  let minX = Infinity
+  let maxX = -Infinity
+  let minY = Infinity
+  let maxY = -Infinity
+  let minZ = Infinity
+  let maxZ = -Infinity
+
+  for (let i = 0; i < triCount; i++) {
+    const base = 84 + i * 50 + 12
+    for (let v = 0; v < 3; v++) {
+      const x = buf.readFloatLE(base + v * 12)
+      const y = buf.readFloatLE(base + v * 12 + 4)
+      const z = buf.readFloatLE(base + v * 12 + 8)
+      const outIdx = i * 9 + v * 3
+      raw[outIdx] = x
+      raw[outIdx + 1] = y
+      raw[outIdx + 2] = z
+      if (x < minX) minX = x
+      if (x > maxX) maxX = x
+      if (y < minY) minY = y
+      if (y > maxY) maxY = y
+      if (z < minZ) minZ = z
+      if (z > maxZ) maxZ = z
+    }
+  }
+
+  const cx = (minX + maxX) * 0.5
+  const cy = (minY + maxY) * 0.5
+  const cz = (minZ + maxZ) * 0.5
+  const { uniquePositions, uniqueCount } = deduplicateMeshVertices(raw)
+  const centered = new Float32Array(uniqueCount * 3)
+  for (let i = 0; i < uniqueCount; i++) {
+    centered[i * 3] = uniquePositions[i * 3] - cx
+    centered[i * 3 + 1] = uniquePositions[i * 3 + 1] - cy
+    centered[i * 3 + 2] = uniquePositions[i * 3 + 2] - cz
+  }
+
+  for (const aspect of [1.8, 1.5, 1.3, 1.1]) {
+    const framing = computeCameraFraming({
+      sizeX: maxX - minX,
+      sizeY: maxY - minY,
+      sizeZ: maxZ - minZ,
+      fovDeg: 45,
+      aspect,
+      fillFraction: 0.66,
+      targetFillW: 0.78,
+      vertices: centered,
+    })
+    assert.ok(
+      framing.projectedHeightFraction >= 0.60 &&
+        framing.projectedHeightFraction <= 0.70,
+      `aspect ${aspect}: height ${(framing.projectedHeightFraction * 100).toFixed(1)}% outside 60–70%`,
+    )
+    assert.ok(
+      framing.projectedWidthFraction <= 0.79,
+      `aspect ${aspect}: width ${(framing.projectedWidthFraction * 100).toFixed(1)}% exceeds 79%`,
+    )
+    assert.ok(framing.minDistance < framing.distance)
+    assert.ok(framing.maxDistance > framing.distance)
+  }
+
+  const portrait = computeCameraFraming({
+    sizeX: maxX - minX,
+    sizeY: maxY - minY,
+    sizeZ: maxZ - minZ,
+    fovDeg: 45,
+    aspect: 0.75,
+    fillFraction: 0.66,
+    targetFillW: 0.78,
+    vertices: centered,
+  })
+  assert.ok(portrait.projectedWidthFraction <= 0.79)
+  assert.ok(portrait.projectedHeightFraction <= 0.67)
+})
+
+test('clampStlQueryCoordinate snaps only sub-micron float32 STL boundary rounding and rejects real violations', async () => {
+  const { ADAPTER_BOUNDS, clampStlQueryCoordinate } = await import('./viewerHelpers.js')
+
+  const snapped = clampStlQueryCoordinate(
+    { x: -0.06704545021057129, y: -0.0009972804691642523, z: 0.01 },
+    ADAPTER_BOUNDS,
+  )
+  assert.equal(snapped.x, -0.067045)
+  assert.equal(snapped.y, -0.000997)
+  assert.equal(snapped.z, 0.01)
+
+  assert.throws(
+    () => clampStlQueryCoordinate({ x: -0.068, y: 0.01, z: 0.01 }, ADAPTER_BOUNDS),
+    /exceeds adapter tolerance/,
+  )
+})
+
+test('getEffectivePredictionBounds enforces physical adapter limits and accepts exact boundaries', async () => {
+  const { ADAPTER_BOUNDS, getEffectivePredictionBounds, validateCoordinates } =
+    await import('./viewerHelpers.js')
+
+  const bounds = getEffectivePredictionBounds('physical-benchmark-v2')
+  assert.equal(bounds, ADAPTER_BOUNDS)
+  assert.equal(bounds.x.min, -0.067045)
+  assert.equal(bounds.y.min, -0.000997)
+  assert.equal(getEffectivePredictionBounds(null), ADAPTER_BOUNDS)
+
+  // Exact adapter boundaries pass
+  assert.equal(
+    validateCoordinates({ x: -0.067045, y: -0.000997, z: 0, t: 0 }, bounds).valid,
+    true,
+  )
+  assert.equal(
+    validateCoordinates({ x: 0.001, y: 0.038, z: 0.02, t: 10 }, bounds).valid,
+    true,
+  )
+
+  // Just-inside values pass
+  assert.equal(
+    validateCoordinates({ x: -0.0670449, y: -0.0009969, z: 0.000001, t: 0.001 }, bounds).valid,
+    true,
+  )
+
+  // Coordinates inside API validation bounds but outside adapter bounds are rejected client-side
+  const badX = validateCoordinates({ x: -0.06704545, y: 0.01, z: 0.01, t: 5 }, bounds)
+  assert.equal(badX.valid, false)
+  assert.match(badX.error, /^X must be within \[-0\.067045, 0\.001\] m\.$/)
+
+  const badXEdge = validateCoordinates({ x: -0.0670455, y: 0.01, z: 0.01, t: 5 }, bounds)
+  assert.equal(badXEdge.valid, false)
+
+  const badY = validateCoordinates({ x: -0.04, y: -0.00099728, z: 0.01, t: 5 }, bounds)
+  assert.equal(badY.valid, false)
+  assert.match(badY.error, /^Y must be within \[-0\.000997, 0\.038\] m\.$/)
+
+  const badYEdge = validateCoordinates({ x: -0.04, y: -0.0009973, z: 0.01, t: 5 }, bounds)
+  assert.equal(badYEdge.valid, false)
+})
+
+test('formatInputCoordDisplay improves readability without mutating precision or masking invalid bounds', async () => {
+  const { ADAPTER_BOUNDS, formatInputCoordDisplay } = await import('./viewerHelpers.js')
+
+  assert.equal(
+    formatInputCoordDisplay('-0.04426195099949837', ADAPTER_BOUNDS.x, 7),
+    '-0.044262',
+  )
+  assert.equal(
+    formatInputCoordDisplay('0.018594497814774513', ADAPTER_BOUNDS.y, 7),
+    '0.0185945',
+  )
+  assert.equal(formatInputCoordDisplay('1e-5', ADAPTER_BOUNDS.z, 7), '0.00001')
+  assert.equal(formatInputCoordDisplay('1e-9', ADAPTER_BOUNDS.z, 7), '1e-9')
+  assert.equal(formatInputCoordDisplay('-0', ADAPTER_BOUNDS.x, 7), '0')
+  assert.equal(formatInputCoordDisplay('', ADAPTER_BOUNDS.x, 7), '')
+  assert.equal(formatInputCoordDisplay('abc', ADAPTER_BOUNDS.x, 7), 'abc')
+
+  // Out-of-bounds value is NEVER masked by rounding
+  assert.equal(
+    formatInputCoordDisplay('-0.06704545', ADAPTER_BOUNDS.x, 7),
+    '-0.06704545',
+  )
+  assert.equal(
+    formatInputCoordDisplay('-0.00099728', ADAPTER_BOUNDS.y, 7),
+    '-0.00099728',
+  )
+})
+
+test('resolveLabelForPointChange clears stale auto/restored labels and preserves custom user labels', async () => {
+  const { resolveLabelForPointChange } = await import('./viewerHelpers.js')
+
+  const centroid = { x: -0.04426195, y: 0.0185945, z: 0.01067846 }
+  const picked = { x: -0.033449, y: 0.016074, z: 0.00869 }
+
+  // Initial auto centroid -> selecting a different surface point clears label
+  const fromAuto = resolveLabelForPointChange(
+    'Blade Centroid',
+    { source: 'auto-centroid', coord: centroid },
+    picked,
+  )
+  assert.equal(fromAuto.label, '')
+  assert.equal(fromAuto.meta.source, 'auto-point')
+
+  // Restored Run #1 centroid -> selecting a different surface point clears label (F02)
+  const fromRestored = resolveLabelForPointChange(
+    'Blade Centroid',
+    { source: 'restored', coord: centroid },
+    picked,
+  )
+  assert.equal(fromRestored.label, '')
+  assert.equal(fromRestored.meta.source, 'auto-point')
+
+  // Same point within epsilon preserves auto/restored label
+  const samePoint = resolveLabelForPointChange(
+    'Blade Centroid',
+    { source: 'restored', coord: centroid },
+    { x: centroid.x + 1e-7, y: centroid.y, z: centroid.z },
+  )
+  assert.equal(samePoint.label, 'Blade Centroid')
+  assert.equal(samePoint.meta.source, 'restored')
+
+  // Explicit user custom label persists across point changes
+  const fromUser = resolveLabelForPointChange(
+    'Custom Leading Edge Probe',
+    { source: 'user', coord: null },
+    picked,
+  )
+  assert.equal(fromUser.label, 'Custom Leading Edge Probe')
+  assert.equal(fromUser.meta.source, 'user')
+
+  // Non-parseable/null next coord clears non-user label
+  const partialEdit = resolveLabelForPointChange(
+    'Blade Centroid',
+    { source: 'auto-centroid', coord: centroid },
+    null,
+  )
+  assert.equal(partialEdit.label, '')
+})

@@ -24,6 +24,18 @@ function hexToRgb01(hex) {
 
 const TURBO_RGB_STOPS = TURBO_STOPS.map(hexToRgb01)
 
+/**
+ * Convert an sRGB channel in [0, 1] to linear-light RGB so Three.js r152+
+ * vertex color attributes render accurately on SRGBColorSpace output.
+ */
+export function srgbToLinear(channel) {
+  const c = Math.max(0, Math.min(1, channel))
+  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
+}
+
+/**
+ * Interpolate TURBO_STOPS in sRGB space (matching CSS linear-gradient exactly).
+ */
 export function sampleTurboRgb(value, min = 300, max = 1300) {
   const raw = (value - min) / (max - min)
   const t = Math.max(0, Math.min(1, raw))
@@ -39,4 +51,13 @@ export function sampleTurboRgb(value, min = 300, max = 1300) {
     g0 + (g1 - g0) * localT,
     b0 + (b1 - b0) * localT,
   ]
+}
+
+/**
+ * Sample Turbo in sRGB space and convert to Three.js linear working color space
+ * so rendered output matches the CSS legend gradient without gamma washout.
+ */
+export function sampleTurboLinearRgb(value, min = 300, max = 1300) {
+  const [r, g, b] = sampleTurboRgb(value, min, max)
+  return [srgbToLinear(r), srgbToLinear(g), srgbToLinear(b)]
 }

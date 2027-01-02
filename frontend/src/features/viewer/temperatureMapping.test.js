@@ -114,9 +114,38 @@ test('getLegendDisplayState returns explicit unavailable state when range is nul
   assert.equal(unavailable.maxText, null)
 
   const valid = getLegendDisplayState({ min: 320.5, max: 980.25 })
+  assert.equal(valid.mode, 'valid')
   assert.equal(valid.available, true)
+  assert.equal(valid.retained, false)
+  assert.equal(valid.badgeLabel, null)
   assert.equal(valid.minText, 'Min: 320.5 K')
   assert.equal(valid.maxText, 'Max: 980.3 K')
+
+  // Retained cached range during WebGL loss discloses last valid timestamp
+  const retainedWithTime = getLegendDisplayState(
+    { min: 320.5, max: 980.25 },
+    { graphicsStatus: 'lost', loadedTimeS: 5 },
+  )
+  assert.equal(retainedWithTime.mode, 'retained')
+  assert.equal(retainedWithTime.available, true)
+  assert.equal(retainedWithTime.retained, true)
+  assert.equal(retainedWithTime.badgeLabel, 'Last valid (5 s)')
+
+  const retainedNoTime = getLegendDisplayState(
+    { min: 320.5, max: 980.25 },
+    { graphicsStatus: 'unavailable', loadedTimeS: null },
+  )
+  assert.equal(retainedNoTime.mode, 'retained')
+  assert.equal(retainedNoTime.badgeLabel, 'Last valid')
+
+  // Unavailable with graphics failure distinguishes reason without fabricating bounds
+  const lostNoCache = getLegendDisplayState(null, { graphicsStatus: 'lost', loadedTimeS: null })
+  assert.equal(lostNoCache.mode, 'unavailable')
+  assert.equal(lostNoCache.available, false)
+  assert.equal(lostNoCache.badgeLabel, 'Unavailable')
+  assert.equal(lostNoCache.label, 'Graphics unavailable — no cached range')
+  assert.equal(lostNoCache.minText, null)
+  assert.equal(lostNoCache.maxText, null)
 })
 
 test('validateTemperatureSamples flags 199.9 and 2000.1, accepts 200 and 2000, and keeps limits separate from colour scale', async () => {
@@ -168,4 +197,65 @@ test('buildVertexColorBuffer reuses matching targetBuffer in-place and reallocat
   const fallback = buildVertexColorBuffer(tempsA, 3, 300, 1300, undefined, wrongSize)
   assert.notEqual(fallback.colors, wrongSize)
   assert.equal(fallback.colors.length, 9)
+})
+
+test('computeLegendTicks derives exact ticks for fixed, auto, uniform, and invalid ranges', async () => {
+  const { computeLegendTicks } = await import('./temperatureMapping.js')
+
+  const fixed = computeLegendTicks(300, 1300, 5)
+  assert.deepEqual(
+    fixed.map((t) => t.label),
+    ['300 K', '550 K', '800 K', '1050 K', '1300 K'],
+  )
+  assert.deepEqual(
+    fixed.map((t) => t.role),
+    ['start', 'quarter', 'mid', 'quarter', 'end'],
+  )
+
+  const compact = computeLegendTicks(300, 1300, 3)
+  assert.deepEqual(
+    compact.map((t) => t.label),
+    ['300 K', '800 K', '1300 K'],
+  )
+
+  const auto = computeLegendTicks(777.7, 967.2, 5)
+  assert.equal(auto.length, 5)
+  assert.equal(auto[0].value, 777.7)
+  assert.equal(auto[4].value, 967.2)
+  assert.ok(Math.abs(auto[2].value - 872.45) < 1e-6)
+
+  const uniform = computeLegendTicks(800, 800, 5)
+  assert.equal(uniform.length, 1)
+  assert.equal(uniform[0].isUniform, true)
+  assert.equal(uniform[0].label, '800.0 K (uniform)')
+
+  assert.deepEqual(computeLegendTicks(NaN, 1000, 5), [])
+  assert.deepEqual(computeLegendTicks(1000, 500, 5), [])
+  assert.deepEqual(computeLegendTicks(null, 1000, 5), [])
+})
+
+test('buildVertexColorBuffer linearizes sRGB Turbo stops accurately for Three.js outputColorSpace', async () => {
+  const { TURBO_STOPS, sampleTurboRgb } = await import('./colormap.js')
+  const { buildVertexColorBuffer } = await import('./temperatureMapping.js')
+
+  const linearToSrgb = (c) =>
+    c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(Math.max(0, c), 1 / 2.4) - 0.055
+
+  // Sample exact min (300 K), mid (800 K), max (1300 K) -> round-trip back to sRGB must match TURBO_STOPS
+  const { colors } = buildVertexColorBuffer([300, 800, 1300], 3, 300, 1300)
+  const expectedStops = [TURBO_STOPS[0], TURBO_STOPS[4], TURBO_STOPS[8]]
+  for (let i = 0; i < 3; i++) {
+    const srgbBack = [
+      linearToSrgb(colors[i * 3]),
+      linearToSrgb(colors[i * 3 + 1]),
+      linearToSrgb(colors[i * 3 + 2]),
+    ]
+    const direct = sampleTurboRgb([300, 800, 1300][i], 300, 1300)
+    for (let ch = 0; ch < 3; ch++) {
+      assert.ok(
+        Math.abs(srgbBack[ch] - direct[ch]) < 1e-6,
+        `stop ${expectedStops[i]} ch ${ch}: round-trip mismatch`,
+      )
+    }
+  }
 })
